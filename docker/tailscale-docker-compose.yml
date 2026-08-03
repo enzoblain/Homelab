@@ -1,0 +1,22 @@
+version: "3.8"
+
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: Tailscale
+    restart: unless-stopped
+    network_mode: bridge
+    command: /usr/local/bin/containerboot
+
+    environment:
+      USER_ID: "1000"
+      PUID: "1000"
+      UID: "1000"
+      GID: "10"
+      GROUP_ID: "10"
+      PGID: "10"
+      TS_AUTHKEY: ""
+      TS_STATE_DIR: "/TS_STAT_DIR"
+
+    volumes:
+      - ./tailscale-state:/TS_STAT_DIR
