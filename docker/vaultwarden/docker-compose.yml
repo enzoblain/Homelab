@@ -1,0 +1,15 @@
+services:
+  vaultwarden:
+    image: vaultwarden/server:latest
+    container_name: vaultwarden
+    restart: unless-stopped
+
+    environment:
+      DOMAIN: "https://dxp2800gt.tail457da5.ts.net:8443"
+      SIGNUPS_ALLOWED: "true"
+
+    volumes:
+      - /volume1/docker/vaultwarden/data:/data
+
+    ports:
+      - "8080:80"
