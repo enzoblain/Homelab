@@ -5,11 +5,12 @@ services:
     restart: unless-stopped
 
     environment:
-      DOMAIN: "https://dxp2800gt.tail457da5.ts.net:8443"
-      SIGNUPS_ALLOWED: "true"
+      DOMAIN: https://dxp2800gt.tail457da5.ts.net
+      WEBSOCKET_ENABLED: "true"
 
     volumes:
       - /volume1/docker/vaultwarden/data:/data
 
     ports:
       - "8080:80"
+      - "3012:3012"
