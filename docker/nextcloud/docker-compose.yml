@@ -1,0 +1,46 @@
+version: "3.8"
+
+services:
+  db:
+    image: mariadb:10.6
+    container_name: nextcloud_db
+    restart: unless-stopped
+    command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
+    volumes:
+      - /volume1/docker/nextcloud/db:/var/lib/mysql
+    environment:
+      MYSQL_ROOT_PASSWORD:
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD:
+
+  app:
+    image: nextcloud:latest
+    container_name: nextcloud_app
+    restart: unless-stopped
+    volumes:
+      - /volume1/docker/nextcloud/data:/var/www/html/data
+      - /volume1/docker/nextcloud/config:/var/www/html/config
+      - /etc/timezone:/etc/timezone:ro
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      PUID: 1000
+      PGID: 100
+      NEXTCLOUD_TRUSTED_DOMAINS: dxp2800gt
+      MYSQL_DATABASE: nextcloud
+      MYSQL_USER: nextcloud
+      MYSQL_PASSWORD:
+      MYSQL_HOST: db
+      TZ: Europe/Paris
+    ports:
+      - 8090:80
+    depends_on:
+      - db
+
+  redis:
+    image: redis:latest
+    container_name: nextcloud_redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass
+    volumes:
+      - /volume1/docker/nextcloud/redis:/data
