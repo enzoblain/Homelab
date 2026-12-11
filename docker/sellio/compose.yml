@@ -3,7 +3,7 @@ name: sellio-nas
 services:
   db:
     image: postgres:17-alpine
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -28,7 +28,7 @@ services:
 
   app:
     image: ${SELLIO_IMAGE:?Set SELLIO_IMAGE in .env}
-    restart: unless-stopped
+    restart: always
     environment:
       DATABASE_URL: postgres://sellio:${POSTGRES_PASSWORD}@db:5432/sellio
       PORT: ${PORT}
