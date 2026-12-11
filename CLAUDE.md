@@ -20,8 +20,15 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `sellio` | 2509 | Docker volumes `sellio_nas_*`; deploy with `update.sh` |
 | `tailscale` | host network | `tailscale/state` (node identity), `serve.json` |
 | `vaultwarden` | 8080 | `vaultwarden/data` |
+| `auto-update` | none | `auto-update/{backups,update.log}`; nightly image updates |
 
-Every web port is served over HTTPS on the tailnet by `tailscale/serve.json`: `https://dxp2800gt.tail457da5.ts.net:<port>` (Vaultwarden on 443). Apply a change live with `tailscale serve --bg --https=<port> http://127.0.0.1:<port>`. The apps also hold that address: Nextcloud `trusted_domains` and `trusted_proxies` (`172.22.0.1`), OnlyOffice `DocumentServerUrl` (`StorageUrl` stays `http://app/`), gogs `EXTERNAL_URL` in `app.ini`, sellio `ORIGIN`. A scheduled `sellio/update.sh` can redeploy sellio anytime.
+Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Images are updated every night by `auto-update`, except `tailscale` and `sellio`.
+
+**Detailed rules**, read only when your task needs them:
+
+| Read | When your task... |
+|---|---|
+| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag or the nightly updates |
 
 ## One task per session
 
@@ -43,7 +50,7 @@ Losing data is the one thing that must never happen.
 - Never `docker compose down -v`, `docker volume rm` or delete a data folder without the user's explicit yes for that exact item.
 - Before `docker compose up -d`, check that each image tag still points to the running image (`docker inspect -f '{{.Image}}'` against `docker image inspect -f '{{.Id}}'`). If not, `up` upgrades it: tell the user first.
 - Prefer changes that do not recreate a container (`docker update` for restart policies). When one must be replaced, keep the old one stopped and renamed until the new one is checked.
-- Every service uses `restart: always`, except one-shot jobs (`sellio` `migrate`: `'no'`).
+- Every service uses `restart: always`, except one-shot jobs (`sellio` `migrate`: `'no'`). Major versions are pinned (`v3`, `35`): never move them without a backup and the user's yes.
 
 ### Secrets
 
@@ -51,13 +58,6 @@ Losing data is the one thing that must never happen.
 - Never print a secret in the chat or a log: mask values when reading files, and move them with a script on the NAS. Before opening a PR, check that no `.env` value appears in the files sent.
 - New passwords: 32 random letters and digits. A database password is changed inside the database (`ALTER USER`), then in `.env` and in the app's own config (Nextcloud `config.php`).
 - If a secret reaches GitHub, stop and tell the user: it must be changed, not just deleted.
-
-### Working on the NAS
-
-- `sudo` needs the user's password: run such commands in a terminal tab the user can type into.
-- `apt` has a broken dependency from UGOS (`ctdb`): simulate with `apt-get -s` first and install only named packages.
-- The SSH session goes through the Tailscale container: anything that restarts it runs as a detached script (`setsid nohup`) that rolls back on failure.
-- Files on `/volume1` all look executable: `core.filemode` is `false` in the clone; set modes to `644` (scripts `755`) in commits.
 
 ### Commits and pull requests
 
@@ -68,4 +68,4 @@ Never commit or push to `main` (`pre-commit` and `pre-push` block it); `pre-comm
 ### Always
 
 - No commented-out services, `.bak` files or scratch scripts left on the NAS or here.
-- Update this file and the README in the same PR when a stack, port, path or rule changes.
+- Update this file, `docs/agents/` and the README in the same PR when a stack, port, path or rule changes.
