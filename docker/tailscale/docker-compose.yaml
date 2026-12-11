@@ -1,0 +1,22 @@
+services:
+  tailscale:
+    image: tailscale/tailscale:latest
+    container_name: Tailscale
+    restart: always
+    network_mode: host
+    command:
+      - /usr/local/bin/containerboot
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY}
+      TS_STATE_DIR: /TS_STAT_DIR
+      TS_SERVE_CONFIG: /config/serve.json
+      PUID: ${PUID}
+      UID: ${PUID}
+      USER_ID: ${PUID}
+      PGID: ${PGID}
+      GID: ${PGID}
+      GROUP_ID: ${PGID}
+    volumes:
+      # Keeps the node identity when the container is recreated
+      - /volume1/docker/tailscale/state:/TS_STAT_DIR
+      - /volume1/docker/tailscale/serve.json:/config/serve.json

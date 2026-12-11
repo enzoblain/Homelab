@@ -8,9 +8,9 @@ services:
       - "8070:80"
 
     environment:
-      JWT_ENABLED: "false"
-      ALLOW_PRIVATE_IP_ADDRESS: "true"
-      ALLOW_META_IP_ADDRESS: "true"
+      JWT_ENABLED: ${JWT_ENABLED}
+      ALLOW_PRIVATE_IP_ADDRESS: ${ALLOW_PRIVATE_IP_ADDRESS}
+      ALLOW_META_IP_ADDRESS: ${ALLOW_META_IP_ADDRESS}
 
     volumes:
       - ./data:/var/www/onlyoffice/Data
