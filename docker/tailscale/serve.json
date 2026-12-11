@@ -1,16 +1,14 @@
 {
   "TCP": {
-    "443": {
-      "HTTPS": true
-    }
+    "443": { "HTTPS": true },
+    "2710": { "HTTPS": true }
   },
   "Web": {
     "dxp2800gt.tail457da5.ts.net:443": {
-      "Handlers": {
-        "/": {
-          "Proxy": "http://127.0.0.1:8080"
-        }
-      }
+      "Handlers": { "/": { "Proxy": "http://127.0.0.1:8080" } }
+    },
+    "dxp2800gt.tail457da5.ts.net:2710": {
+      "Handlers": { "/": { "Proxy": "http://127.0.0.1:2710" } }
     }
   }
 }

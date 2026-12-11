@@ -1,3 +1,5 @@
+version: '3.8'
+
 services:
   db:
     image: mariadb:10.6
@@ -7,10 +9,10 @@ services:
     volumes:
       - /volume1/docker/nextcloud/db:/var/lib/mysql
     environment:
-      MYSQL_ROOT_PASSWORD: password
-      MYSQL_DATABASE: nextcloud
-      MYSQL_USER: nextcloud
-      MYSQL_PASSWORD: password
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
     networks:
       - nextcloud_network
 
@@ -24,14 +26,14 @@ services:
       - /etc/timezone:/etc/timezone:ro
       - /etc/localtime:/etc/localtime:ro
     environment:
-      PUID: 1000
-      PGID: 100
-      NEXTCLOUD_TRUSTED_DOMAINS: dxp2800gt nextcloud_app app
-      MYSQL_DATABASE: nextcloud
-      MYSQL_USER: nextcloud
-      MYSQL_PASSWORD: password
-      MYSQL_HOST: db
-      TZ: Europe/Paris
+      PUID: ${PUID}
+      PGID: ${PGID}
+      NEXTCLOUD_TRUSTED_DOMAINS: ${NEXTCLOUD_TRUSTED_DOMAINS}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_HOST: ${MYSQL_HOST}
+      TZ: ${TZ}
     ports:
       - "8090:80"
     depends_on:
@@ -43,7 +45,7 @@ services:
     image: redis:latest
     container_name: nextcloud_redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass password
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     volumes:
       - /volume1/docker/nextcloud/redis:/data
     networks:
