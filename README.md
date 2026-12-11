@@ -1,0 +1,55 @@
+# Homelab
+
+> The self-hosted services of my home NAS, described as Docker Compose stacks.
+
+This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS, Debian 12), reached over [Tailscale](https://tailscale.com). Each service is a Compose stack with its settings in a `.env` file that stays on the NAS.
+
+## Services
+
+| Stack | What it is | Port |
+|---|---|---|
+| [`gogs`](docker/gogs) | [Gogs](https://gogs.io), a self-hosted Git server | 39845 (web), 33649 (SSH) |
+| [`immich`](docker/immich) | [Immich](https://immich.app), photo and video backup | 2283 |
+| [`nextcloud`](docker/nextcloud) | [Nextcloud](https://nextcloud.com) with MariaDB and Redis | 8090 |
+| [`onlyoffice`](docker/onlyoffice) | [OnlyOffice Docs](https://www.onlyoffice.com), document editing for Nextcloud | 8070 |
+| [`sellio`](docker/sellio) | Sellio, a personal app with PostgreSQL | 2509 |
+| [`tailscale`](docker/tailscale) | [Tailscale](https://tailscale.com) node and HTTPS for the tailnet | host network |
+| [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
+
+Every service restarts on its own after a reboot (`restart: always`). Tailscale serves Vaultwarden over HTTPS inside the tailnet ([`serve.json`](docker/tailscale/serve.json)).
+
+## Layout
+
+```
+docker/<stack>/
+├── docker-compose.yaml   # the stack (compose.yml for sellio)
+└── .env.example          # every variable the stack reads, with placeholders
+```
+
+On the NAS the same folders live in `/volume1/docker/<stack>`, with the real `.env` and the data folders next to the compose file. Data and `.env` files are never committed.
+
+## Running a stack
+
+On the NAS:
+
+```bash
+cd /volume1/docker/<stack>
+cp .env.example .env    # first time only, then fill in the values
+docker compose up -d
+```
+
+Passwords and tokens go in `.env` only; generate them with `openssl rand -base64 24`. Before `docker compose up -d` on a running stack, back up its data and database: images on a moving tag (`latest`) are upgraded by `up`.
+
+## Contributing
+
+Changes are made on the NAS first, checked, then copied here through a pull request:
+
+- One branch per change from `main` (`<type>/<name>`), squash-merged.
+- Commits and pull request titles follow [Conventional Commits](https://www.conventionalcommits.org/), with the stack name or `docker` as scope.
+- Git hooks in [`.githooks`](.githooks) check commit messages, block commits and pushes to `main`, and block secrets, including passwords written directly in a compose file. Enable them once after cloning:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+[`CLAUDE.md`](CLAUDE.md) holds the detailed rules, including how to change a stack without losing data.
