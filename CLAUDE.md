@@ -4,7 +4,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 
 ## Where things live
 
-- **Live stacks**: `/volume1/docker/<stack>` on the NAS (`ssh dxp2800gt`, user `enzoblain`, through Tailscale). Containers run from there: compose file, `.env`, data folders.
+- **Live stacks**: `/volume1/docker/<stack>` on the NAS (`ssh dxp2800gt`, through Tailscale): compose file, `.env`, data folders.
 - **This repository**: `docker/<stack>` holds each compose file and its `.env.example`, never `.env` or data. A clone sits at `/volume1/Home Server Enzo/Codelab/Playground/Homelab` (no GitHub key on the NAS: update it with `git pull --ff-only https://github.com/enzoblain/Homelab.git main`).
 - A change is made on the NAS first, checked, then the same files are copied here in a pull request. The repository and `/volume1/docker` must always match.
 - **Project note** (Obsidian, in French): `~/Obsidian/Projets/Homelab/Projet.md`: goal, state, plan, decision log; ideas in `Idées.md`. When your work decides something (a stack added or removed, a tool, a rule), add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number), update the state and plan it changes, tell the user in one line. It is outside the repository: nothing to commit. There is no roadmap.
@@ -21,12 +21,12 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `tailscale` | host network | `tailscale/state` (node identity), `serve.json` |
 | `vaultwarden` | 8080 | `vaultwarden/data` |
 
-`tailscale/serve.json` publishes HTTPS on the tailnet (`dxp2800gt.tail457da5.ts.net`): `/` goes to Vaultwarden.
+Every web port is served over HTTPS on the tailnet by `tailscale/serve.json`: `https://dxp2800gt.tail457da5.ts.net:<port>` (Vaultwarden on 443). Apply a change live with `tailscale serve --bg --https=<port> http://127.0.0.1:<port>`. The apps also hold that address: Nextcloud `trusted_domains` and `trusted_proxies` (`172.22.0.1`), OnlyOffice `DocumentServerUrl` (`StorageUrl` stays `http://app/`), gogs `EXTERNAL_URL` in `app.ini`, sellio `ORIGIN`. A scheduled `sellio/update.sh` can redeploy sellio anytime.
 
 ## One task per session
 
 - A session handles **one change**: a stack added, updated, moved or removed, a setting, a fix. Other work goes to a new session: say so.
-- **End** once the change runs on the NAS, is checked, and its PR is merged. Report what changed, how it was checked, and anything left to the user.
+- **End** once the change runs on the NAS, is checked, and its PR is merged. Report what changed, how it was checked, what is left.
 - Nothing lives only in the conversation: what the next session needs goes in the PR body or this file.
 
 ## Rules
@@ -67,5 +67,5 @@ Never commit or push to `main` (`pre-commit` and `pre-push` block it); `pre-comm
 
 ### Always
 
-- Comments explain why; no commented-out services, `.bak` files or scratch scripts left on the NAS or in the repository.
+- No commented-out services, `.bak` files or scratch scripts left on the NAS or here.
 - Update this file and the README in the same PR when a stack, port, path or rule changes.

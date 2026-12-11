@@ -6,7 +6,7 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 
 ## Services
 
-| Stack | What it is | Port |
+| Stack | What it is | Port (HTTPS on the tailnet) |
 |---|---|---|
 | [`gogs`](docker/gogs) | [Gogs](https://gogs.io), a self-hosted Git server | 39845 (web), 33649 (SSH) |
 | [`immich`](docker/immich) | [Immich](https://immich.app), photo and video backup | 2283 |
@@ -16,7 +16,7 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | [`tailscale`](docker/tailscale) | [Tailscale](https://tailscale.com) node and HTTPS for the tailnet | host network |
 | [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
 
-Every service restarts on its own after a reboot (`restart: always`). Tailscale serves Vaultwarden over HTTPS inside the tailnet ([`serve.json`](docker/tailscale/serve.json)).
+Every service restarts on its own after a reboot (`restart: always`). Inside the tailnet, Tailscale serves each web port over HTTPS with a valid certificate: `https://dxp2800gt.tail457da5.ts.net:<port>`, and Vaultwarden at `https://dxp2800gt.tail457da5.ts.net` ([`serve.json`](docker/tailscale/serve.json)).
 
 ## Layout
 
