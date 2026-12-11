@@ -1,0 +1,21 @@
+services:
+  backup:
+    # Runs backup.sh every night through crond (see ./crontab); restic itself
+    # runs in a throwaway restic/restic container started by the script.
+    image: docker:29-cli
+    container_name: backup
+    restart: always
+    network_mode: host
+    # crond ignores a crontab that root does not own: copy it in at start.
+    # A change to ./crontab needs `docker compose restart`.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - cp /volume1/docker/backup/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
+    volumes:
+      # Docker socket: root on the host, needed for dumps and restic
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same paths as on the host: the script passes them to docker run
+      - /volume1/docker:/volume1/docker
+      - /volume1/backups:/volume1/backups
+      - /etc/localtime:/etc/localtime:ro

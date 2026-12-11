@@ -21,14 +21,15 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `tailscale` | host network | `tailscale/state` (node identity), `serve.json` |
 | `vaultwarden` | 8080 | `vaultwarden/data` |
 | `auto-update` | none | `auto-update/{backups,update.log}`; nightly image updates |
+| `backup` | none | `/volume1/backups/{restic,dumps}`; nightly restic backup |
 
-Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Images are updated every night by `auto-update`, except `tailscale` and `sellio`.
+Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
 
 **Detailed rules**, read only when your task needs them:
 
 | Read | When your task... |
 |---|---|
-| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag or the nightly updates |
+| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag, the nightly updates or the backups |
 
 ## One task per session
 
@@ -45,7 +46,7 @@ Everything in the repository is in **English**: compose files, comments, commits
 ### Data comes first
 
 Losing data is the one thing that must never happen.
-- Before changing a stack, back up what it touches: its files, and a dump of each database (`pg_dumpall`, `mariadb-dump --all-databases --single-transaction`). Check the dump is complete; delete the backup only when the user says so.
+- Before changing a stack, take a backup: `docker exec backup sh -c "env -i NTFY_TOPIC= /bin/sh /volume1/docker/backup/backup.sh"` (dumps every database, then a restic snapshot; check `backup.log` ends with `ok`). Never delete a snapshot or `/volume1/backups` without the user's yes.
 - Compare `docker compose config` before and after a change; a refactor must resolve to the same configuration.
 - Never `docker compose down -v`, `docker volume rm` or delete a data folder without the user's explicit yes for that exact item.
 - Before `docker compose up -d`, check that each image tag still points to the running image (`docker inspect -f '{{.Image}}'` against `docker image inspect -f '{{.Id}}'`). If not, `up` upgrades it: tell the user first.

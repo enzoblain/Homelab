@@ -15,6 +15,7 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | [`sellio`](docker/sellio) | Sellio, a personal app with PostgreSQL | 2509 |
 | [`tailscale`](docker/tailscale) | [Tailscale](https://tailscale.com) node and HTTPS for the tailnet | host network |
 | [`auto-update`](docker/auto-update) | Nightly image updates with backups, health checks and rollback | — |
+| [`backup`](docker/backup) | Nightly encrypted, versioned backup with restic | — |
 | [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
 
 Every service restarts on its own after a reboot (`restart: always`). Inside the tailnet, Tailscale serves each web port over HTTPS with a valid certificate: `https://dxp2800gt.tail457da5.ts.net:<port>`, and Vaultwarden at `https://dxp2800gt.tail457da5.ts.net` ([`serve.json`](docker/tailscale/serve.json)).
@@ -40,6 +41,10 @@ docker compose up -d
 ```
 
 Passwords and tokens go in `.env` only; generate them with `openssl rand -base64 24`. Before `docker compose up -d` on a running stack, back up its data and database: images on a moving tag (`latest`) are upgraded by `up`.
+
+## Backups
+
+Every night at 03:00, [`backup`](docker/backup) dumps the databases, copies Vaultwarden and gogs while they are stopped for a few seconds, and stores everything (`/volume1/docker` and the shared folder) in an encrypted [restic](https://restic.net) repository on the NAS, keeping 7 daily, 4 weekly and 6 monthly snapshots. A failure is reported to ntfy. The repository sits on the same disks as the data: it guards against mistakes and broken updates, not against losing the NAS.
 
 ## Updates
 
