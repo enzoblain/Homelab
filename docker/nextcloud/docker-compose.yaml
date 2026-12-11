@@ -17,7 +17,7 @@ services:
       - nextcloud_network
 
   app:
-    image: nextcloud:latest
+    image: nextcloud:35
     container_name: nextcloud_app
     restart: always
     volumes:

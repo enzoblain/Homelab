@@ -1,0 +1,20 @@
+services:
+  auto-update:
+    # Runs update.sh every night through crond (see ./crontab)
+    image: docker:29-cli
+    container_name: auto-update
+    restart: always
+    # Host network: the health checks reach the services on 127.0.0.1
+    network_mode: host
+    # crond ignores a crontab that root does not own: copy it in at start.
+    # A change to ./crontab needs `docker compose restart`.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - cp /volume1/docker/auto-update/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
+    volumes:
+      # Docker socket: root on the host, needed to pull and redeploy stacks
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Same path as on the host, so compose projects keep their names and labels
+      - /volume1/docker:/volume1/docker
+      - /etc/localtime:/etc/localtime:ro

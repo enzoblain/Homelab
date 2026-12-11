@@ -1,0 +1,2 @@
+# Image updates every night at 04:00 (NAS local time); update.sh logs to update.log
+0 4 * * * /bin/sh /volume1/docker/auto-update/update.sh >/dev/null 2>&1
