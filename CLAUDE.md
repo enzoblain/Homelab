@@ -7,6 +7,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 - **Live stacks**: `/volume1/docker/<stack>` on the NAS (`ssh dxp2800gt`, user `enzoblain`, through Tailscale). Containers run from there: compose file, `.env`, data folders.
 - **This repository**: `docker/<stack>` holds each compose file and its `.env.example`, never `.env` or data. A clone sits at `/volume1/Home Server Enzo/Codelab/Playground/Homelab` (no GitHub key on the NAS: update it with `git pull --ff-only https://github.com/enzoblain/Homelab.git main`).
 - A change is made on the NAS first, checked, then the same files are copied here in a pull request. The repository and `/volume1/docker` must always match.
+- **Project note** (Obsidian, in French): `~/Obsidian/Projets/Homelab/Projet.md`: goal, state, plan, decision log; ideas in `Idées.md`. When your work decides something (a stack added or removed, a tool, a rule), add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number), update the state and plan it changes, tell the user in one line. It is outside the repository: nothing to commit. There is no roadmap.
 
 ## Stacks
 
@@ -60,11 +61,11 @@ Losing data is the one thing that must never happen.
 
 ### Commits and pull requests
 
-[Conventional Commits](https://www.conventionalcommits.org/): `<type>(<scope>): <subject>`, types `feat fix docs style refactor perf test build ci chore revert`, scope `docker` or the stack name, imperative lowercase subject, no period, 72 characters max.
+[Conventional Commits](https://www.conventionalcommits.org/), enforced by `.githooks/commit-msg` (enabled by the `SessionStart` hook in `.claude/settings.json`): `<type>(<scope>): <subject>`, types `feat fix docs style refactor perf test build ci chore revert`, scope `docker` or the stack name, imperative lowercase subject, no period, 72 characters max.
 
-Never commit to `main`. One branch per change from fresh `main` (`<type>/<name>`), a pull request with the same title, squash-merged (`gh pr merge <n> --squash --delete-branch`), then the NAS clone pulled. Merges of changes the user asked for are pre-approved.
+Never commit or push to `main` (`pre-commit` and `pre-push` block it); `pre-commit` also blocks secrets, `.env` files and passwords written directly in a compose file. Never `--no-verify`: if a hook blocks by mistake, tell the user. One branch per change from fresh `main` (`<type>/<name>`), a pull request with the same title, squash-merged (`gh pr merge <n> --squash --delete-branch`), then the NAS clone pulled. Merges of changes the user asked for are pre-approved.
 
 ### Always
 
 - Comments explain why; no commented-out services, `.bak` files or scratch scripts left on the NAS or in the repository.
-- Update this file in the same PR when a stack, port, path or rule changes.
+- Update this file and the README in the same PR when a stack, port, path or rule changes.
