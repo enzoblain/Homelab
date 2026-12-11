@@ -1,6 +1,6 @@
 # Working on the NAS
 
-Read when your task touches the NAS itself, Tailscale, the HTTPS addresses or the nightly updates.
+Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates or the backups.
 
 ## Access
 
@@ -23,3 +23,11 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses or th
 - Left out on purpose: `tailscale` (the SSH access depends on it: update it by hand) and `sellio` (its own `update.sh`). Major versions stay manual: Immich is on `v3`, Nextcloud on `35`; a new major means changing the tag in a PR after a backup.
 - Try it without changing anything: `docker exec auto-update sh -c "env -i DRY_RUN=1 NTFY_TOPIC= /bin/sh /volume1/docker/auto-update/update.sh"`. Variables given this way win over `.env`.
 - crond ignores a crontab that root does not own, so the container copies `crontab` in at start: run `docker compose restart` after changing it.
+
+## Backups
+
+- `backup` runs `backup.sh` every night at 03:00 through crond. It dumps Immich and sellio (`pg_dumpall`) and Nextcloud (`mariadb-dump`), copies Vaultwarden and gogs while they are stopped (a few seconds), then backs up `/volume1/docker`, the `Home Server Enzo` share and the dumps with restic (`restic/restic`, pinned). Live database folders are left out: the dumps replace them.
+- The repository is `/volume1/backups/restic` (root only), encrypted with `RESTIC_PASSWORD` from `backup/.env`; the latest dumps stay in `/volume1/backups/dumps`. Kept: 7 daily, 4 weekly, 6 monthly snapshots. On Sundays `restic check` reads back 10% of the data. Failures go to ntfy; the log is `backup/backup.log`.
+- It is on the same RAID volume as the data: it protects from mistakes and broken updates, not from losing the NAS.
+- Run restic by hand: `cd /volume1/docker/backup && set -a && . ./.env && set +a && docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo -v /volume1/backups/restic:/repo -v /volume1/backups:/out restic/restic:0.20.0 snapshots` (`restore latest --target /out/restore --include <path>` to get files back, then remove `/out/restore`). Snapshot paths start with `/data/docker`, `/data/share` and `/data/dumps`.
+- To restore a database, load its dump into the stopped stack's fresh database (`psql -f`, `mariadb <`); a `role "postgres" already exists` error is expected.

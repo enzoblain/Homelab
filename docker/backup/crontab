@@ -1,0 +1,2 @@
+# Backup every night at 03:00, before the image updates at 04:00; logs to backup.log
+0 3 * * * /bin/sh /volume1/docker/backup/backup.sh >/dev/null 2>&1
