@@ -4,7 +4,7 @@ services:
   db:
     image: mariadb:10.6
     container_name: nextcloud_db
-    restart: unless-stopped
+    restart: always
     command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
     volumes:
       - /volume1/docker/nextcloud/db:/var/lib/mysql
@@ -19,7 +19,7 @@ services:
   app:
     image: nextcloud:latest
     container_name: nextcloud_app
-    restart: unless-stopped
+    restart: always
     volumes:
       - /volume1/docker/nextcloud/data:/var/www/html/data
       - /volume1/docker/nextcloud/config:/var/www/html/config
@@ -44,7 +44,7 @@ services:
   redis:
     image: redis:latest
     container_name: nextcloud_redis
-    restart: unless-stopped
+    restart: always
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
     volumes:
       - /volume1/docker/nextcloud/redis:/data
