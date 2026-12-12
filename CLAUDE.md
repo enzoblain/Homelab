@@ -28,6 +28,8 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `homepage` | 3100 | `homepage/config`; dashboard |
 | `veille` | 8180 | `veille/db`; Miniflux, morning digest by Claude |
 | `kiwix` | 8190 | `kiwix/zim`, not backed up (`download.sh`) |
+| `scrutiny` | 8210 | `scrutiny/{config,influxdb}`; disk SMART |
+| `beszel` | 8220 | `beszel/data`; NAS metrics and alerts |
 
 Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
 

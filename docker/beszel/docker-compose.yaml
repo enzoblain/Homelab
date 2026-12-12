@@ -1,0 +1,32 @@
+services:
+  hub:
+    # Dashboard: CPU, memory, disks, network, temperatures and containers
+    # over time, with alerts sent to ntfy (set in the web UI)
+    image: henrygd/beszel:0
+    container_name: beszel
+    restart: always
+    # Host network: reaches the agent and ntfy on 127.0.0.1
+    network_mode: host
+    command: serve --http 127.0.0.1:${HTTP_PORT}
+    environment:
+      APP_URL: ${APP_URL}
+      # First user, created at the first start only
+      USER_EMAIL: ${USER_EMAIL}
+      USER_PASSWORD: ${USER_PASSWORD}
+    volumes:
+      - ./data:/beszel_data
+
+  agent:
+    image: henrygd/beszel-agent:0
+    container_name: beszel-agent
+    restart: always
+    network_mode: host
+    environment:
+      LISTEN: 127.0.0.1:${AGENT_PORT}
+      # Public key of the hub (data/id_ed25519), set after its first start
+      KEY: ${HUB_KEY}
+    volumes:
+      # Read-only: container stats
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      # Disk usage of the data volume
+      - /volume1/docker/beszel:/extra-filesystems/volume1:ro

@@ -58,3 +58,15 @@
         description: Wikipédia, Stack Overflow et docs hors ligne
         icon: kiwix.svg
         siteMonitor: http://127.0.0.1:8190/
+    - Scrutiny:
+        href: https://dxp2800gt.tail457da5.ts.net:8210
+        description: Santé des disques
+        icon: scrutiny.svg
+        widget:
+          type: scrutiny
+          url: http://127.0.0.1:8210
+    - Beszel:
+        href: https://dxp2800gt.tail457da5.ts.net:8220
+        description: Historique et alertes du NAS
+        icon: beszel.svg
+        siteMonitor: http://127.0.0.1:8220/api/health

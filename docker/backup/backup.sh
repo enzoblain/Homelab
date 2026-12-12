@@ -77,14 +77,17 @@ dump nextcloud nextcloud_db \
   "Dump completed"
 copy_stopped vaultwarden
 copy_stopped forgejo
+copy_stopped beszel
 
 # Live database files are left out: the dumps above replace them. Kiwix files
-# are left out too: download.sh fetches them again.
+# are left out too (download.sh fetches them again), and so is the Scrutiny
+# history (its settings in scrutiny/config are kept).
 if restic backup --host dxp2800gt --tag nightly \
     --exclude /data/docker/immich/postgres --exclude /data/docker/nextcloud/db \
     --exclude /data/docker/nextcloud/redis --exclude /data/docker/vaultwarden/data \
     --exclude /data/docker/forgejo/data --exclude /data/docker/auto-update/backups \
     --exclude /data/docker/veille/db --exclude /data/docker/kiwix/zim \
+    --exclude /data/docker/beszel/data --exclude /data/docker/scrutiny/influxdb \
     --exclude '/data/share/#recycle' --exclude '._*' \
     /data/docker /data/share /data/dumps >> "$LOG" 2>&1; then
   restic forget --host dxp2800gt --prune --keep-daily "${KEEP_DAILY:-7}" \
