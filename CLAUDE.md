@@ -26,6 +26,8 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `ntfy` | 8095 | `ntfy/cache`; every notification goes here |
 | `gatus` | 8085 | `gatus/{config,data}`; checks and ntfy alerts |
 | `homepage` | 3100 | `homepage/config`; dashboard |
+| `veille` | 8180 | `veille/db`; Miniflux, morning digest by Claude |
+| `kiwix` | 8190 | `kiwix/zim`, not backed up (`download.sh`) |
 
 Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
 

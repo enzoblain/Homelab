@@ -1,0 +1,2 @@
+# Morning digest at 07:30, after the backup (03:00) and the updates (04:00); logs to digest.log
+30 7 * * * /bin/sh /volume1/docker/veille/digest.sh >/dev/null 2>&1

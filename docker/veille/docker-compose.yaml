@@ -1,0 +1,62 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: veille_db
+    restart: always
+    environment:
+      POSTGRES_USER: miniflux
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: miniflux
+    volumes:
+      - ./db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "miniflux"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  miniflux:
+    # Feed reader: arXiv, AI lab and theory blogs (feeds.opml)
+    # No major-version tag is published: bump this one by hand
+    image: miniflux/miniflux:2.3.6
+    container_name: miniflux
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://miniflux:${DB_PASSWORD}@db/miniflux?sslmode=disable
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      BASE_URL: ${BASE_URL}
+      POLLING_FREQUENCY: "60"
+      TZ: Europe/Paris
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/bin/miniflux", "-healthcheck", "auto"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+
+  digest:
+    # Runs digest.sh every morning through crond (see ./crontab): the new
+    # entries, summarised by Claude, sent to ntfy
+    image: alpine:3
+    container_name: veille_digest
+    restart: always
+    # Host network: reaches Miniflux and ntfy on 127.0.0.1
+    network_mode: host
+    # crond ignores a crontab that root does not own: copy it in at start.
+    # A change to ./crontab needs `docker compose restart digest`.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - apk add --no-cache -q curl jq && cp /volume1/docker/veille/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
+    volumes:
+      # Same path as on the host; digest.sh reads .env from here
+      - /volume1/docker/veille:/volume1/docker/veille
+      - /etc/localtime:/etc/localtime:ro

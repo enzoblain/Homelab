@@ -74,6 +74,18 @@ endpoints:
     interval: 1m
     conditions: ["[STATUS] == 200", "[BODY].status == OK"]
     alerts: [{type: ntfy}]
+  - name: Miniflux
+    group: tools
+    url: http://127.0.0.1:8180/healthcheck
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Kiwix
+    group: tools
+    url: http://127.0.0.1:8190/
+    interval: 5m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
   - name: Homepage
     group: tools
     url: http://127.0.0.1:3100/

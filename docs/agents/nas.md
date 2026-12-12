@@ -1,6 +1,6 @@
 # Working on the NAS
 
-Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates, the backups, Forgejo and its CI, or the tools (Syncthing, ntfy, Gatus, Homepage).
+Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates, the backups, Forgejo and its CI, or the tools (Syncthing, ntfy, Gatus, Homepage, Miniflux, Kiwix).
 
 ## Access
 
@@ -20,7 +20,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 ## Nightly updates
 
-- `auto-update` runs `update.sh` every night at 04:00 through crond, for the stacks in its `.env` (`STACKS`). For each stack whose images changed it backs up (database dumps, or a copy of the SQLite data folder while stopped), redeploys, waits for every container to be healthy plus the stack's own check, and rolls back to the previous images if not. A failed image set is not retried until a new one is published (`.state/failed-<stack>`).
+- `auto-update` runs `update.sh` every night at 04:00 through crond, for the stacks in its `.env` (`STACKS`). For each stack whose images changed it backs up (database dumps (Immich, Nextcloud, veille), or a copy of the SQLite data folder while stopped), redeploys, waits for every container to be healthy plus the stack's own check, and rolls back to the previous images if not. A failed image set is not retried until a new one is published (`.state/failed-<stack>`).
 - Reports go to ntfy (`NTFY_TOPIC` in its `.env`); the log is `auto-update/update.log`, backups `auto-update/backups/` (kept `KEEP_DAYS`). The image replaced last is kept as `<repo>:homelab-previous`.
 - Left out on purpose: `tailscale` (the SSH access depends on it: update it by hand) and `sellio` (its own `update.sh`). Major versions stay manual: Immich is on `v3`, Nextcloud on `35`; a new major means changing the tag in a PR after a backup.
 - Try it without changing anything: `docker exec auto-update sh -c "env -i DRY_RUN=1 NTFY_TOPIC= /bin/sh /volume1/docker/auto-update/update.sh"`. Variables given this way win over `.env`.
@@ -28,7 +28,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 ## Backups
 
-- `backup` runs `backup.sh` every night at 03:00 through crond. It dumps Immich and sellio (`pg_dumpall`) and Nextcloud (`mariadb-dump`), copies Vaultwarden and Forgejo while they are stopped (a few seconds), then backs up `/volume1/docker`, the `Home Server Enzo` share and the dumps with restic (`restic/restic`, pinned). Live database folders are left out: the dumps replace them.
+- `backup` runs `backup.sh` every night at 03:00 through crond. It dumps Immich, sellio and veille (`pg_dumpall`) and Nextcloud (`mariadb-dump`), copies Vaultwarden and Forgejo while they are stopped (a few seconds), then backs up `/volume1/docker`, the `Home Server Enzo` share and the dumps with restic (`restic/restic`, pinned). Live database folders are left out: the dumps replace them. So are the Kiwix files, which `download.sh` fetches again.
 - The repository is `/volume1/backups/restic` (root only), encrypted with `RESTIC_PASSWORD` from `backup/.env`; the latest dumps stay in `/volume1/backups/dumps`. Kept: 7 daily, 4 weekly, 6 monthly snapshots. On Sundays `restic check` reads back 10% of the data. Failures go to ntfy; the log is `backup/backup.log`.
 - It is on the same RAID volume as the data: it protects from mistakes and broken updates, not from losing the NAS.
 - Run restic by hand: `cd /volume1/docker/backup && set -a && . ./.env && set +a && docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo -v /volume1/backups/restic:/repo -v /volume1/backups:/out restic/restic:0.20.0 snapshots` (`restore latest --target /out/restore --include <path>` to get files back, then remove `/out/restore`). Snapshot paths start with `/data/docker`, `/data/share` and `/data/dumps`.
@@ -46,4 +46,6 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 - **ntfy** (8095): every notification goes to this private server, reached only on the tailnet: `backup` and `auto-update` post to `http://127.0.0.1:8095/<NTFY_TOPIC>`. iPhone push goes through ntfy.sh (`upstream-base-url`), which only relays a wake-up; the app then fetches the message here, so the phone needs Tailscale on.
 - **Gatus** (8085): checks each service every minute on `127.0.0.1` and alerts ntfy after 3 failures, then when it is back. Every `.yaml` in `gatus/config` is merged and reloaded on change: `homelab.yaml` is in this repository; other files are NAS-only checks of other projects, never copied here. Add a check to `homelab.yaml` with each new stack.
 - **Homepage** (3100): links and status in `homepage/config/services.yaml`; `bookmarks.yaml` is NAS-only. It mounts `/volume1` read-only for the disk widget and has no Docker socket.
+- **Veille** (8180): Miniflux reads the feeds of `veille/feeds.opml` (imported once; later changes are made in Miniflux). Every day at 07:30 `veille_digest` runs `digest.sh`: the entries published since the last digest (`digest.last`, Unix time) go to Claude (`CLAUDE_MODEL`, key `ANTHROPIC_API_KEY` in `veille/.env`), whose 5 lines are posted to ntfy; log in `digest.log`. Read state is left alone. Test with `docker exec veille_digest sh /volume1/docker/veille/digest.sh` (it bills the API). Miniflux has no major-version tag: its version is bumped by hand.
+- **Kiwix** (8190): serves every `.zim` in `kiwix/zim`, listed in `kiwix/zims.txt`. `sh /volume1/docker/kiwix/download.sh` (on the host, in the background) fetches the newest version of each, resumes a cut download, drops the old one and restarts kiwix; log in `download.log`. The files (about 130 GB) are not backed up. Runs as `PUID:PGID`: the image user cannot read `/volume1`. Version bumped by hand.
 - **Syncthing** (8384 web, 22000 sync): always-on peer of the Obsidian vault (`syncthing/data/Obsidian`), so devices sync without the Mac and the nightly backup holds the vault. Web login in `syncthing/.env`; its API key is in `syncthing/config/config.xml`.

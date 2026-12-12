@@ -29,6 +29,12 @@
     },
     "8384": {
       "HTTPS": true
+    },
+    "8180": {
+      "HTTPS": true
+    },
+    "8190": {
+      "HTTPS": true
     }
   },
   "Web": {
@@ -99,6 +105,20 @@
       "Handlers": {
         "/": {
           "Proxy": "http://127.0.0.1:8384"
+        }
+      }
+    },
+    "dxp2800gt.tail457da5.ts.net:8180": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8180"
+        }
+      }
+    },
+    "dxp2800gt.tail457da5.ts.net:8190": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8190"
         }
       }
     }
