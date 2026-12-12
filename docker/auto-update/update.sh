@@ -16,7 +16,7 @@ set -a; [ -f .env ] && . ./.env; set +a
 for v in STACKS DRY_RUN HEALTH_TIMEOUT KEEP_DAYS NTFY_TOPIC; do
   eval "x=\$_env_$v"; [ "$x" != __unset__ ] && eval "$v=\$x"
 done
-STACKS="${STACKS:-vaultwarden gogs onlyoffice immich nextcloud}"
+STACKS="${STACKS:-vaultwarden forgejo onlyoffice immich nextcloud}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"   # seconds to wait for a stack to be healthy
 DRY_RUN="${DRY_RUN:-0}"
