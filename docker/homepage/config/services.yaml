@@ -70,3 +70,8 @@
         description: Historique et alertes du NAS
         icon: beszel.svg
         siteMonitor: http://127.0.0.1:8220/api/health
+    - Khoj:
+        href: https://dxp2800gt.tail457da5.ts.net:8230
+        description: Questions au coffre Obsidian
+        icon: khoj.png
+        siteMonitor: http://127.0.0.1:8230/api/health

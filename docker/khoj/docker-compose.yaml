@@ -1,0 +1,65 @@
+services:
+  db:
+    image: pgvector/pgvector:pg15
+    container_name: khoj_db
+    restart: always
+    environment:
+      POSTGRES_USER: khoj
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: khoj
+    volumes:
+      - ./db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "khoj"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+  server:
+    # Questions to the Obsidian vault. Khoj sends temperature, budget_tokens
+    # and prefill, which current Claude models refuse: the chat model is
+    # Claude Haiku 4.5 (set in the admin panel). Embeddings run locally (CPU).
+    image: ghcr.io/khoj-ai/khoj:1.42.10
+    container_name: khoj
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    # Single user without login: reachable only on the tailnet
+    command: --host=0.0.0.0 --port=42110 --anonymous-mode --non-interactive
+    mem_limit: 2g
+    environment:
+      POSTGRES_DB: khoj
+      POSTGRES_USER: khoj
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_HOST: db
+      POSTGRES_PORT: "5432"
+      KHOJ_DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      KHOJ_ADMIN_EMAIL: ${ADMIN_EMAIL}
+      KHOJ_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      KHOJ_DOMAIN: ${DOMAIN}
+      KHOJ_DEBUG: "False"
+      KHOJ_TELEMETRY_DISABLE: "True"
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:42110"
+    volumes:
+      - ./config:/root/.khoj
+      - ./models:/root/.cache
+
+  sync:
+    # Sends the vault's notes to Khoj (see sync.sh and ./crontab)
+    image: alpine:3
+    container_name: khoj_sync
+    restart: always
+    network_mode: host
+    entrypoint:
+      - /bin/sh
+      - -c
+      - apk add --no-cache -q curl && cp /volume1/docker/khoj/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
+    volumes:
+      - /volume1/docker/khoj:/volume1/docker/khoj
+      # The vault as Syncthing keeps it on the NAS, read-only
+      - /volume1/docker/syncthing/data/Obsidian:/vault:ro
+      - /etc/localtime:/etc/localtime:ro

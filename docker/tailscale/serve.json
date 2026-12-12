@@ -41,6 +41,9 @@
     },
     "8220": {
       "HTTPS": true
+    },
+    "8230": {
+      "HTTPS": true
     }
   },
   "Web": {
@@ -139,6 +142,13 @@
       "Handlers": {
         "/": {
           "Proxy": "http://127.0.0.1:8220"
+        }
+      }
+    },
+    "dxp2800gt.tail457da5.ts.net:8230": {
+      "Handlers": {
+        "/": {
+          "Proxy": "http://127.0.0.1:8230"
         }
       }
     }
