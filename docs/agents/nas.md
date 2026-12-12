@@ -9,6 +9,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 - `sudo` needs the user's password: run such commands in a terminal tab the user can type into.
 - `apt` has a broken dependency from UGOS (`ctdb`): simulate with `apt-get -s` first and install only named packages. A UGOS update can remove what `apt` installed (git).
 - Files on `/volume1` all look executable: `core.filemode` is `false` in the NAS clone; set modes to `644` (scripts `755`) in commits.
+- Every `.env` is `600`. `sed -i` on `/volume1` resets a file to `777`: run `chmod 600` on a `.env` after editing it.
 
 ## HTTPS on the tailnet
 
