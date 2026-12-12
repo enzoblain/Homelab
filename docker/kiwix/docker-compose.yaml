@@ -1,0 +1,16 @@
+services:
+  kiwix:
+    # Offline Wikipedia, Stack Overflow and developer docs (zims.txt)
+    # No major-version tag is published: bump this one by hand
+    image: ghcr.io/kiwix/kiwix-serve:3.8.2
+    container_name: kiwix
+    restart: always
+    # The image user cannot read /volume1 folders: run as the NAS user
+    user: "${PUID}:${PGID}"
+    # Serves every .zim in ./zim; download.sh restarts it after a download
+    command: "*.zim"
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:8080"
+    volumes:
+      - ./zim:/data:ro

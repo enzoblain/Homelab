@@ -48,3 +48,13 @@
         description: Notifications
         icon: ntfy.svg
         siteMonitor: http://127.0.0.1:8095/v1/health
+    - Miniflux:
+        href: https://dxp2800gt.tail457da5.ts.net:8180
+        description: Veille IA et recherche
+        icon: miniflux.svg
+        siteMonitor: http://127.0.0.1:8180/healthcheck
+    - Kiwix:
+        href: https://dxp2800gt.tail457da5.ts.net:8190
+        description: Wikipédia, Stack Overflow et docs hors ligne
+        icon: kiwix.svg
+        siteMonitor: http://127.0.0.1:8190/

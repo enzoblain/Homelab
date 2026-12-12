@@ -20,6 +20,8 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | [`ntfy`](docker/ntfy) | [ntfy](https://ntfy.sh), private push notifications | 8095 |
 | [`gatus`](docker/gatus) | [Gatus](https://gatus.io), service checks with ntfy alerts | 8085 |
 | [`homepage`](docker/homepage) | [Homepage](https://gethomepage.dev), dashboard of every service | 3100 |
+| [`veille`](docker/veille) | [Miniflux](https://miniflux.app) feed reader and a morning digest written by Claude, sent to ntfy | 8180 |
+| [`kiwix`](docker/kiwix) | [Kiwix](https://kiwix.org), offline Wikipedia, Stack Overflow and developer docs | 8190 |
 | [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
 
 Every service restarts on its own after a reboot (`restart: always`). Inside the tailnet, Tailscale serves each web port over HTTPS with a valid certificate: `https://dxp2800gt.tail457da5.ts.net:<port>`, and Vaultwarden at `https://dxp2800gt.tail457da5.ts.net` ([`serve.json`](docker/tailscale/serve.json)).

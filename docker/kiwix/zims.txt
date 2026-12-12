@@ -1,0 +1,29 @@
+# One Kiwix file per line: <folder on download.kiwix.org/zim> <name without the date>
+# download.sh fetches the newest version of each and drops the older one;
+# small files first.
+devdocs devdocs_en_odin
+devdocs devdocs_en_rust
+devdocs devdocs_en_go
+devdocs devdocs_en_python
+devdocs devdocs_en_c
+devdocs devdocs_en_cpp
+devdocs devdocs_en_zig
+devdocs devdocs_en_typescript
+devdocs devdocs_en_javascript
+devdocs devdocs_en_node
+devdocs devdocs_en_html
+devdocs devdocs_en_css
+devdocs devdocs_en_dom
+devdocs devdocs_en_http
+devdocs devdocs_en_docker
+devdocs devdocs_en_git
+devdocs devdocs_en_bash
+devdocs devdocs_en_fish
+devdocs devdocs_en_postgresql
+devdocs devdocs_en_sqlite
+devdocs devdocs_en_nginx
+devdocs devdocs_en_latex
+devdocs devdocs_en_cmake
+devdocs devdocs_en_gnu-make
+wikipedia wikipedia_en_all_nopic
+stack_exchange stackoverflow.com_en_all

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Veille</title></head>
+  <body>
+    <outline text="arXiv">
+      <outline type="rss" text="cs.DC — Distributed computing (consensus)" xmlUrl="https://rss.arxiv.org/rss/cs.DC"/>
+      <outline type="rss" text="cs.CC — Computational complexity" xmlUrl="https://rss.arxiv.org/rss/cs.CC"/>
+      <outline type="rss" text="cs.LO — Logic in CS (formal verification)" xmlUrl="https://rss.arxiv.org/rss/cs.LO"/>
+      <outline type="rss" text="cs.PL — Programming languages" xmlUrl="https://rss.arxiv.org/rss/cs.PL"/>
+    </outline>
+    <outline text="Labos">
+      <outline type="rss" text="OpenAI" xmlUrl="https://openai.com/news/rss.xml"/>
+      <outline type="rss" text="Google DeepMind" xmlUrl="https://deepmind.google/blog/rss.xml"/>
+      <outline type="rss" text="Google Research" xmlUrl="https://research.google/blog/rss/"/>
+      <outline type="rss" text="Hugging Face" xmlUrl="https://huggingface.co/blog/feed.xml"/>
+      <outline type="rss" text="Berkeley AI Research" xmlUrl="https://bair.berkeley.edu/blog/feed.xml"/>
+    </outline>
+    <outline text="Théorie">
+      <outline type="rss" text="Shtetl-Optimized (Scott Aaronson)" xmlUrl="https://www.scottaaronson.blog/?feed=rss2"/>
+      <outline type="rss" text="Gödel's Lost Letter (Lipton)" xmlUrl="https://rjlipton.com/feed/"/>
+    </outline>
+  </body>
+</opml>

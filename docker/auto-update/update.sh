@@ -16,7 +16,7 @@ set -a; [ -f .env ] && . ./.env; set +a
 for v in STACKS DRY_RUN HEALTH_TIMEOUT KEEP_DAYS NTFY_TOPIC; do
   eval "x=\$_env_$v"; [ "$x" != __unset__ ] && eval "$v=\$x"
 done
-STACKS="${STACKS:-vaultwarden forgejo onlyoffice immich nextcloud syncthing ntfy gatus homepage}"
+STACKS="${STACKS:-vaultwarden forgejo onlyoffice immich nextcloud syncthing ntfy gatus homepage veille kiwix}"
 KEEP_DAYS="${KEEP_DAYS:-7}"
 HEALTH_TIMEOUT="${HEALTH_TIMEOUT:-600}"   # seconds to wait for a stack to be healthy
 DRY_RUN="${DRY_RUN:-0}"
@@ -45,6 +45,9 @@ backup() {  # $1 stack, $2 folder
         | gzip > "$2/nextcloud.sql.gz" \
         && zcat "$2/nextcloud.sql.gz" | tail -c 300 | grep -q "Dump completed" \
         && docker cp nextcloud_app:/var/www/html/config/config.php "$2/nextcloud-config.php" ;;
+    veille)
+      docker exec veille_db sh -c 'pg_dumpall -U "$POSTGRES_USER"' | gzip > "$2/veille.sql.gz" \
+        && zcat "$2/veille.sql.gz" | tail -c 300 | grep -q "dump complete" ;;
     vaultwarden|forgejo)
       # Small SQLite-based data folders: copied while the stack is stopped
       (cd "$ROOT/$1" && docker compose stop -t 30 >/dev/null 2>&1) \
