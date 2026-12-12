@@ -98,6 +98,12 @@ endpoints:
     interval: 5m
     conditions: ["[STATUS] == 200"]
     alerts: [{type: ntfy}]
+  - name: Khoj
+    group: tools
+    url: http://127.0.0.1:8230/api/health
+    interval: 5m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
   - name: Homepage
     group: tools
     url: http://127.0.0.1:3100/

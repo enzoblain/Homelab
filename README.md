@@ -23,6 +23,7 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | [`veille`](docker/veille) | [Miniflux](https://miniflux.app) feed reader and a morning digest written by Claude, sent to ntfy | 8180 |
 | [`scrutiny`](docker/scrutiny) | [Scrutiny](https://github.com/AnalogJ/scrutiny), SMART health of the disks with ntfy alerts | 8210 |
 | [`beszel`](docker/beszel) | [Beszel](https://beszel.dev), CPU, memory, disk and container history with ntfy alerts | 8220 |
+| [`khoj`](docker/khoj) | [Khoj](https://khoj.dev), questions to the Obsidian vault, answered by Claude | 8230 |
 | [`kiwix`](docker/kiwix) | [Kiwix](https://kiwix.org), offline Wikipedia, Stack Overflow and developer docs | 8190 |
 | [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
 
