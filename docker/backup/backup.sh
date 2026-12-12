@@ -75,13 +75,13 @@ dump nextcloud nextcloud_db \
   'mariadb-dump -uroot -p"$MYSQL_ROOT_PASSWORD" --all-databases --single-transaction --routines --events' \
   "Dump completed"
 copy_stopped vaultwarden
-copy_stopped gogs
+copy_stopped forgejo
 
 # Live database files are left out: the dumps above replace them
 if restic backup --host dxp2800gt --tag nightly \
     --exclude /data/docker/immich/postgres --exclude /data/docker/nextcloud/db \
     --exclude /data/docker/nextcloud/redis --exclude /data/docker/vaultwarden/data \
-    --exclude /data/docker/gogs/data --exclude /data/docker/auto-update/backups \
+    --exclude /data/docker/forgejo/data --exclude /data/docker/auto-update/backups \
     --exclude '/data/share/#recycle' --exclude '._*' \
     /data/docker /data/share /data/dumps >> "$LOG" 2>&1; then
   restic forget --host dxp2800gt --prune --keep-daily "${KEEP_DAILY:-7}" \

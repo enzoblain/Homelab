@@ -45,7 +45,7 @@ backup() {  # $1 stack, $2 folder
         | gzip > "$2/nextcloud.sql.gz" \
         && zcat "$2/nextcloud.sql.gz" | tail -c 300 | grep -q "Dump completed" \
         && docker cp nextcloud_app:/var/www/html/config/config.php "$2/nextcloud-config.php" ;;
-    vaultwarden|gogs)
+    vaultwarden|forgejo)
       # Small SQLite-based data folders: copied while the stack is stopped
       (cd "$ROOT/$1" && docker compose stop -t 30 >/dev/null 2>&1) \
         && tar -czf "$2/$1-data.tar.gz" -C "$ROOT/$1" data ;;

@@ -1,0 +1,72 @@
+services:
+  server:
+    image: codeberg.org/forgejo/forgejo:15
+    container_name: forgejo
+    restart: always
+    environment:
+      USER_UID: ${PUID}
+      USER_GID: ${PGID}
+      FORGEJO__database__DB_TYPE: sqlite3
+      FORGEJO__server__DOMAIN: ${DOMAIN}
+      FORGEJO__server__ROOT_URL: ${ROOT_URL}
+      FORGEJO__server__HTTP_PORT: 3000
+      FORGEJO__server__SSH_DOMAIN: ${DOMAIN}
+      FORGEJO__server__SSH_PORT: ${SSH_PORT}
+      FORGEJO__server__SSH_LISTEN_PORT: 22
+      FORGEJO__security__INSTALL_LOCK: "true"
+      FORGEJO__service__DISABLE_REGISTRATION: "true"
+      FORGEJO__service__REQUIRE_SIGNIN_VIEW: "true"
+      FORGEJO__actions__ENABLED: "true"
+      # `uses: actions/checkout@v4` is fetched from GitHub, as on GitHub
+      FORGEJO__actions__DEFAULT_ACTIONS_URL: https://github.com
+    ports:
+      - "${HTTP_PORT}:3000"
+      - "${SSH_PORT}:22"
+    volumes:
+      - ./data:/data
+      - /etc/localtime:/etc/localtime:ro
+
+  # Docker daemon used only by CI jobs: a job cannot reach the NAS's own
+  # containers or data.
+  docker:
+    image: docker:29-dind
+    container_name: forgejo-docker
+    restart: always
+    privileged: true
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    command: ["dockerd", "-H", "tcp://0.0.0.0:2375", "--tls=false"]
+    healthcheck:
+      test: ["CMD", "docker", "-H", "tcp://127.0.0.1:2375", "info"]
+      interval: 5s
+      retries: 20
+    volumes:
+      - docker-data:/var/lib/docker
+
+  runner:
+    image: data.forgejo.org/forgejo/runner:12
+    container_name: forgejo-runner
+    restart: always
+    depends_on:
+      server:
+        condition: service_started
+      docker:
+        condition: service_healthy
+    user: "0:0"
+    environment:
+      DOCKER_HOST: tcp://docker:2375
+      RUNNER_SECRET: ${RUNNER_SECRET}
+    working_dir: /data
+    # Registers once with the shared secret, then waits for jobs
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        [ -f .runner ] || forgejo-runner create-runner-file --instance http://server:3000
+        --secret "$$RUNNER_SECRET" --name nas || exit 1;
+        exec forgejo-runner daemon --config config.yml
+    volumes:
+      - ./runner:/data
+
+volumes:
+  docker-data:

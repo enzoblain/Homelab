@@ -2,7 +2,8 @@ services:
   gogs:
     image: gogs/gogs:latest
     container_name: gogs
-    restart: always
+    # Retired: replaced by forgejo, kept stopped until its data is deleted
+    restart: "no"
     ports:
       - "${GOGS_SSH_PORT}:22"
       - "${GOGS_HTTP_PORT}:3000"
