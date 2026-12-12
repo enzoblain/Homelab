@@ -38,6 +38,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 - Forgejo replaced Gogs on the same ports and SSH host keys (the old ones are in `forgejo/data/ssh/original`). Registration is closed and every page needs a login.
 - Forgejo Actions runs workflows from `.forgejo/workflows/` or `.github/workflows/`; `uses:` actions come from GitHub. The `nas` runner (`forgejo-runner`) runs jobs in the `forgejo-docker` daemon (docker-in-docker), never in the NAS's own Docker. Labels: `ubuntu-latest` (`catthehacker/ubuntu:act-24.04`, close to GitHub's) and `docker` (`node:22-bookworm`), set in `forgejo/runner/config.yml` (`docker compose restart runner` after a change).
+- CI images: the Forgejo repository `enzoblain/ci-images` builds `lean` (elan, stable Lean 4) and `tla` (Apalache, TLC) on push and every Monday, inside the dind daemon as `ci-images/<image>:latest`, then tests them; the runner labels `lean` and `tla` use them without pulling (`force_pull` is off). Forgejo's container registry cannot take them: its login redirects to the HTTPS address, which the NAS cannot reach. Lean jobs may mount the `lean-cache` volume (the only one in `valid_volumes`) for Mathlib's cache; examples in that repository's README.
 - Jobs reach Forgejo at `http://server:3000`: the NAS cannot reach its own tailnet HTTPS address (userspace Tailscale).
 - Another runner registers with `RUNNER_SECRET` from `forgejo/.env`: `forgejo-runner create-runner-file --instance <ROOT_URL> --secret <secret> --name <name>`.
 
