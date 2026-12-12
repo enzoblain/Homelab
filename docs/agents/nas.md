@@ -1,6 +1,6 @@
 # Working on the NAS
 
-Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates or the backups.
+Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates, the backups or Forgejo and its CI.
 
 ## Access
 
@@ -14,7 +14,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 - `tailscale/serve.json` serves every web port over HTTPS: `https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443. Tailscale reads the file at start only: apply a change live with `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` in the container, and update the file too.
 - On the tailnet these ports answer HTTPS only; plain HTTP still works from the LAN.
-- The apps hold their public address too: Nextcloud `trusted_domains` and `trusted_proxies` (`172.22.0.1`, the `nextcloud_network` gateway); OnlyOffice `DocumentServerUrl` in Nextcloud (`StorageUrl` stays `http://app/`); gogs `DOMAIN` and `EXTERNAL_URL` in `data/gogs/conf/app.ini` (restart gogs after a change); sellio `ORIGIN` in its `.env`.
+- The apps hold their public address too: Nextcloud `trusted_domains` and `trusted_proxies` (`172.22.0.1`, the `nextcloud_network` gateway); OnlyOffice `DocumentServerUrl` in Nextcloud (`StorageUrl` stays `http://app/`); Forgejo `DOMAIN` and `ROOT_URL` in `forgejo/.env`; sellio `ORIGIN` in its `.env`.
 
 ## Nightly updates
 
@@ -26,8 +26,15 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 ## Backups
 
-- `backup` runs `backup.sh` every night at 03:00 through crond. It dumps Immich and sellio (`pg_dumpall`) and Nextcloud (`mariadb-dump`), copies Vaultwarden and gogs while they are stopped (a few seconds), then backs up `/volume1/docker`, the `Home Server Enzo` share and the dumps with restic (`restic/restic`, pinned). Live database folders are left out: the dumps replace them.
+- `backup` runs `backup.sh` every night at 03:00 through crond. It dumps Immich and sellio (`pg_dumpall`) and Nextcloud (`mariadb-dump`), copies Vaultwarden and Forgejo while they are stopped (a few seconds), then backs up `/volume1/docker`, the `Home Server Enzo` share and the dumps with restic (`restic/restic`, pinned). Live database folders are left out: the dumps replace them.
 - The repository is `/volume1/backups/restic` (root only), encrypted with `RESTIC_PASSWORD` from `backup/.env`; the latest dumps stay in `/volume1/backups/dumps`. Kept: 7 daily, 4 weekly, 6 monthly snapshots. On Sundays `restic check` reads back 10% of the data. Failures go to ntfy; the log is `backup/backup.log`.
 - It is on the same RAID volume as the data: it protects from mistakes and broken updates, not from losing the NAS.
 - Run restic by hand: `cd /volume1/docker/backup && set -a && . ./.env && set +a && docker run --rm -e RESTIC_PASSWORD -e RESTIC_REPOSITORY=/repo -v /volume1/backups/restic:/repo -v /volume1/backups:/out restic/restic:0.20.0 snapshots` (`restore latest --target /out/restore --include <path>` to get files back, then remove `/out/restore`). Snapshot paths start with `/data/docker`, `/data/share` and `/data/dumps`.
 - To restore a database, load its dump into the stopped stack's fresh database (`psql -f`, `mariadb <`); a `role "postgres" already exists` error is expected.
+
+## Forgejo and CI
+
+- Forgejo replaced Gogs on the same ports and SSH host keys (the old ones are in `forgejo/data/ssh/original`). Registration is closed and every page needs a login. `gogs` is stopped with `restart: "no"`; never start it again, its ports belong to Forgejo.
+- Forgejo Actions runs workflows from `.forgejo/workflows/` or `.github/workflows/`; `uses:` actions come from GitHub. The `nas` runner (`forgejo-runner`) runs jobs in the `forgejo-docker` daemon (docker-in-docker), never in the NAS's own Docker. Labels: `ubuntu-latest` (`catthehacker/ubuntu:act-24.04`, close to GitHub's) and `docker` (`node:22-bookworm`), set in `forgejo/runner/config.yml` (`docker compose restart runner` after a change).
+- Jobs reach Forgejo at `http://server:3000`: the NAS cannot reach its own tailnet HTTPS address (userspace Tailscale).
+- Another runner registers with `RUNNER_SECRET` from `forgejo/.env`: `forgejo-runner create-runner-file --instance <ROOT_URL> --secret <secret> --name <name>`.

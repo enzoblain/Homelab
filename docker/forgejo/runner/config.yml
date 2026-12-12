@@ -1,0 +1,16 @@
+log:
+  level: info
+runner:
+  file: .runner
+  capacity: 2
+  timeout: 3h
+  labels:
+    - docker:docker://node:22-bookworm
+    # Close to GitHub's ubuntu-latest (sudo, build tools), for workflows copied from GitHub
+    - ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-24.04
+cache:
+  enabled: true
+container:
+  # Jobs share the dind daemon's network, where the server is http://server:3000
+  network: host
+  privileged: false

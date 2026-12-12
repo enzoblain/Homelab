@@ -6,14 +6,15 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 
 - **Live stacks**: `/volume1/docker/<stack>` on the NAS (`ssh dxp2800gt`, through Tailscale): compose file, `.env`, data folders.
 - **This repository**: `docker/<stack>` holds each compose file and its `.env.example`, never `.env` or data. A clone sits at `/volume1/Home Server Enzo/Codelab/Playground/Homelab` (no GitHub key on the NAS: update it with `git pull --ff-only https://github.com/enzoblain/Homelab.git main`).
-- A change is made on the NAS first, checked, then the same files are copied here in a pull request. The repository and `/volume1/docker` must always match.
+- A change is made on the NAS first, checked, then the same files are copied here in a pull request. The repository and `/volume1/docker` must match for the stacks below. Other folders there belong to other projects: never copy or name them here; never copy `tailscale/serve.json` from the NAS, edit it here.
 - **Project note** (Obsidian, in French): `~/Obsidian/Projets/Homelab/Projet.md`: goal, state, plan, decision log; ideas in `Idées.md`. When your work decides something (a stack added or removed, a tool, a rule), add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number), update the state and plan it changes, tell the user in one line. It is outside the repository: nothing to commit. There is no roadmap.
 
 ## Stacks
 
 | Stack | Port | Data |
 |---|---|---|
-| `gogs` | 39845 (web), 33649 (ssh) | `gogs/data`, `gogs/backup` |
+| `forgejo` | 39845 (web), 33649 (ssh) | `forgejo/{data,runner}`; CI in its own Docker |
+| `gogs` | stopped | `gogs/data`, kept until the user deletes it |
 | `immich` | 2283 | `immich/album`, `immich/postgres` |
 | `nextcloud` | 8090 | `nextcloud/{data,config,db,redis}` |
 | `onlyoffice` | 8070 | `onlyoffice/{data,logs}`, on `nextcloud_network` |
@@ -29,7 +30,7 @@ Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da
 
 | Read | When your task... |
 |---|---|
-| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag, the nightly updates or the backups |
+| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag, the nightly updates, the backups, Forgejo or the CI |
 
 ## One task per session
 

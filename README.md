@@ -8,7 +8,8 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 
 | Stack | What it is | Port (HTTPS on the tailnet) |
 |---|---|---|
-| [`gogs`](docker/gogs) | [Gogs](https://gogs.io), a self-hosted Git server | 39845 (web), 33649 (SSH) |
+| [`forgejo`](docker/forgejo) | [Forgejo](https://forgejo.org), a self-hosted Git server with CI (Forgejo Actions) | 39845 (web), 33649 (SSH) |
+| [`gogs`](docker/gogs) | Former Git server, replaced by Forgejo and kept stopped | — |
 | [`immich`](docker/immich) | [Immich](https://immich.app), photo and video backup | 2283 |
 | [`nextcloud`](docker/nextcloud) | [Nextcloud](https://nextcloud.com) with MariaDB and Redis | 8090 |
 | [`onlyoffice`](docker/onlyoffice) | [OnlyOffice Docs](https://www.onlyoffice.com), document editing for Nextcloud | 8070 |
@@ -44,11 +45,15 @@ Passwords and tokens go in `.env` only; generate them with `openssl rand -base64
 
 ## Backups
 
-Every night at 03:00, [`backup`](docker/backup) dumps the databases, copies Vaultwarden and gogs while they are stopped for a few seconds, and stores everything (`/volume1/docker` and the shared folder) in an encrypted [restic](https://restic.net) repository on the NAS, keeping 7 daily, 4 weekly and 6 monthly snapshots. A failure is reported to ntfy. The repository sits on the same disks as the data: it guards against mistakes and broken updates, not against losing the NAS.
+Every night at 03:00, [`backup`](docker/backup) dumps the databases, copies Vaultwarden and Forgejo while they are stopped for a few seconds, and stores everything (`/volume1/docker` and the shared folder) in an encrypted [restic](https://restic.net) repository on the NAS, keeping 7 daily, 4 weekly and 6 monthly snapshots. A failure is reported to ntfy. The repository sits on the same disks as the data: it guards against mistakes and broken updates, not against losing the NAS.
+
+## CI
+
+Forgejo runs GitHub-style workflows (`.forgejo/workflows/` or `.github/workflows/`) with its own runner. Jobs run in a separate Docker daemon, so they cannot touch the other services; `runs-on: ubuntu-latest` uses an image close to GitHub's.
 
 ## Updates
 
-Every night at 04:00, [`auto-update`](docker/auto-update) pulls new images for Vaultwarden, gogs, OnlyOffice, Immich and Nextcloud. For each stack that changed, it backs up the database or data, redeploys, checks the stack is healthy, and rolls back if it is not. A report goes to [ntfy](https://ntfy.sh). Major versions are pinned (Immich `v3`, Nextcloud `35`), so a major upgrade is always a manual change. Tailscale and sellio are updated separately.
+Every night at 04:00, [`auto-update`](docker/auto-update) pulls new images for Vaultwarden, Forgejo, OnlyOffice, Immich and Nextcloud. For each stack that changed, it backs up the database or data, redeploys, checks the stack is healthy, and rolls back if it is not. A report goes to [ntfy](https://ntfy.sh). Major versions are pinned (Immich `v3`, Nextcloud `35`), so a major upgrade is always a manual change. Tailscale and sellio are updated separately.
 
 ## Contributing
 
