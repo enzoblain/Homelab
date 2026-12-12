@@ -38,7 +38,7 @@ fi
 doc=$(echo "$entries" | jq -r '.entries[] |
   "### [\(.feed.category.title)] \(.title)\n\(.feed.title) — \(.url)\n\((.content // "") | gsub("<[^>]*>"; " ") | gsub("\\s+"; " ") | .[0:600])\n"')
 
-system='Tu rédiges la veille du matin d'"'"'un étudiant ingénieur qui s'"'"'intéresse au consensus distribué, à la complexité (P vs NP), à la vérification formelle et aux sorties de modèles d'"'"'IA. On te donne les articles et billets publiés depuis la veille. Choisis les 5 plus importants pour lui et écris exactement 5 lignes en français, une par sujet : ce qui est nouveau et pourquoi ça compte, en une phrase, suivie de la source entre parenthèses. Pas de titre, pas de liste numérotée, pas de Markdown. Si une sortie de modèle majeure a eu lieu, elle passe en premier.'
+system='Tu rédiges la veille du matin d'"'"'un étudiant ingénieur qui s'"'"'intéresse au consensus distribué, à la complexité (P vs NP), à la vérification formelle et aux langages de programmation. On te donne les articles et billets publiés depuis la veille. Choisis les plus importants pour lui et écris au plus 5 lignes en français, une par sujet (moins s'"'"'il y a moins de sujets qui valent la peine) : ce qui est nouveau et pourquoi ça compte, en une phrase, suivie de la source entre parenthèses. Pas de titre, pas de liste numérotée, pas de Markdown.'
 
 body=$(jq -n --arg model "$MODEL" --arg system "$system" --arg doc "$doc" '{
   model: $model, max_tokens: 8000,

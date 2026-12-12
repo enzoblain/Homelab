@@ -32,8 +32,6 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       BASE_URL: ${BASE_URL}
       POLLING_FREQUENCY: "60"
-      # Needed to read rss-bridge on the stack network; only I add feeds here
-      FETCHER_ALLOW_PRIVATE_NETWORKS: "1"
       TZ: Europe/Paris
     ports:
       # Local only: tailscale serves it over HTTPS on the tailnet
@@ -43,16 +41,6 @@ services:
       interval: 60s
       timeout: 10s
       retries: 3
-
-  rss-bridge:
-    # Feeds for sites without one (Anthropic news), read by Miniflux at
-    # http://rss-bridge/ on the stack network; no port on the host.
-    # Stateless and only published as latest: kept current by auto-update
-    image: rssbridge/rss-bridge:latest
-    container_name: rss-bridge
-    restart: always
-    environment:
-      RSSBRIDGE_SYSTEM_ENABLED_BRIDGES: AnthropicNewsBridge
 
   digest:
     # Runs digest.sh every morning through crond (see ./crontab): the new
