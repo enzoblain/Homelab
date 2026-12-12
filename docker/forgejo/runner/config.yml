@@ -8,9 +8,15 @@ runner:
     - docker:docker://node:22-bookworm
     # Close to GitHub's ubuntu-latest (sudo, build tools), for workflows copied from GitHub
     - ubuntu-latest:docker://ghcr.io/catthehacker/ubuntu:act-24.04
+    # Built in the dind daemon by the ci-images repository, never pulled
+    - lean:docker://ci-images/lean:latest
+    - tla:docker://ci-images/tla:latest
 cache:
   enabled: true
 container:
   # Jobs share the dind daemon's network, where the server is http://server:3000
   network: host
   privileged: false
+  # Mathlib's downloaded build cache, shared by Lean jobs
+  valid_volumes:
+    - lean-cache
