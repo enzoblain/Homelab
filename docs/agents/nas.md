@@ -15,6 +15,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 
 - `tailscale/serve.json` serves every web port over HTTPS: `https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443. Tailscale reads the file at start only: apply a change live with `tailscale serve --bg --https=<port> http://127.0.0.1:<port>` in the container, and update the file too.
 - On the tailnet these ports answer HTTPS only; plain HTTP still works from the LAN.
+- The NAS is an exit node (`TS_EXTRA_ARGS: --advertise-exit-node`), approved in the Tailscale admin console. Containerboot passes these flags to `tailscale up` at every start: set node options there, not only with `tailscale set`.
 - The apps hold their public address too: Nextcloud `trusted_domains` and `trusted_proxies` (`172.22.0.1`, the `nextcloud_network` gateway); OnlyOffice `DocumentServerUrl` in Nextcloud (`StorageUrl` stays `http://app/`); Forgejo `DOMAIN` and `ROOT_URL` in `forgejo/.env`; sellio `ORIGIN` in its `.env`.
 
 ## Nightly updates
