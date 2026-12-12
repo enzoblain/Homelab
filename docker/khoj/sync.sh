@@ -15,9 +15,10 @@ STAMP=$HERE/sync.last
 LOG=$HERE/sync.log
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; }
 
+mode=${1:-changed}
 list=$(mktemp); trap 'rm -f "$list" "$list".*' EXIT
 cd "$VAULT" || exit 1
-if [ "${1:-}" = full ] || [ ! -f "$STAMP" ]; then
+if [ "$mode" = full ] || [ ! -f "$STAMP" ]; then
   method=PUT; find . -name '*.md' -not -path './.obsidian/*' -not -path './.trash/*' > "$list"
 else
   method=PATCH; find . -name '*.md' -not -path './.obsidian/*' -not -path './.trash/*' -newer "$STAMP" > "$list"
@@ -45,4 +46,4 @@ for part in "$list".*; do
   [ "$code" = 200 ] || { ok=0; log "ERROR: $method returned $code"; }
   method=PATCH
 done
-if [ $ok = 1 ]; then mv "$STAMP.new" "$STAMP"; log "ok: $n notes (${1:-changed})"; else rm -f "$STAMP.new"; fi
+if [ $ok = 1 ]; then mv "$STAMP.new" "$STAMP"; log "ok: $n notes ($mode)"; else rm -f "$STAMP.new"; fi
