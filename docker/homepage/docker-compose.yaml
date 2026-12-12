@@ -1,0 +1,18 @@
+services:
+  homepage:
+    # One page with every service, its state and the NAS resources
+    image: ghcr.io/gethomepage/homepage:v1
+    container_name: homepage
+    restart: always
+    # Host network: the status checks reach the services on 127.0.0.1
+    network_mode: host
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+      HOSTNAME: 127.0.0.1
+      PORT: ${HTTP_PORT}
+      HOMEPAGE_ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+    volumes:
+      - ./config:/app/config
+      # Read only, for the disk usage widget
+      - /volume1:/volume1:ro

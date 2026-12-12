@@ -1,6 +1,6 @@
 # Working on the NAS
 
-Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates, the backups or Forgejo and its CI.
+Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the nightly updates, the backups, Forgejo and its CI, or the tools (Syncthing, ntfy, Gatus, Homepage).
 
 ## Access
 
@@ -39,3 +39,10 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 - Forgejo Actions runs workflows from `.forgejo/workflows/` or `.github/workflows/`; `uses:` actions come from GitHub. The `nas` runner (`forgejo-runner`) runs jobs in the `forgejo-docker` daemon (docker-in-docker), never in the NAS's own Docker. Labels: `ubuntu-latest` (`catthehacker/ubuntu:act-24.04`, close to GitHub's) and `docker` (`node:22-bookworm`), set in `forgejo/runner/config.yml` (`docker compose restart runner` after a change).
 - Jobs reach Forgejo at `http://server:3000`: the NAS cannot reach its own tailnet HTTPS address (userspace Tailscale).
 - Another runner registers with `RUNNER_SECRET` from `forgejo/.env`: `forgejo-runner create-runner-file --instance <ROOT_URL> --secret <secret> --name <name>`.
+
+## Tools
+
+- **ntfy** (8095): every notification goes to this private server, reached only on the tailnet: `backup` and `auto-update` post to `http://127.0.0.1:8095/<NTFY_TOPIC>`. iPhone push goes through ntfy.sh (`upstream-base-url`), which only relays a wake-up; the app then fetches the message here, so the phone needs Tailscale on.
+- **Gatus** (8085): checks each service every minute on `127.0.0.1` and alerts ntfy after 3 failures, then when it is back. Every `.yaml` in `gatus/config` is merged and reloaded on change: `homelab.yaml` is in this repository; other files are NAS-only checks of other projects, never copied here. Add a check to `homelab.yaml` with each new stack.
+- **Homepage** (3100): links and status in `homepage/config/services.yaml`; `bookmarks.yaml` is NAS-only. It mounts `/volume1` read-only for the disk widget and has no Docker socket.
+- **Syncthing** (8384 web, 22000 sync): always-on peer of the Obsidian vault (`syncthing/data/Obsidian`), so devices sync without the Mac and the nightly backup holds the vault. Web login in `syncthing/.env`; its API key is in `syncthing/config/config.xml`.

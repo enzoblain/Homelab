@@ -7,7 +7,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 - **Live stacks**: `/volume1/docker/<stack>` on the NAS (`ssh dxp2800gt`, through Tailscale): compose file, `.env`, data folders.
 - **This repository**: `docker/<stack>` holds each compose file and its `.env.example`, never `.env` or data. A clone sits at `/volume1/Home Server Enzo/Codelab/Playground/Homelab` (no GitHub key on the NAS: update it with `git pull --ff-only https://github.com/enzoblain/Homelab.git main`).
 - A change is made on the NAS first, checked, then the same files are copied here in a pull request. The repository and `/volume1/docker` must match for the stacks below. Other folders there belong to other projects: never copy or name them here; never copy `tailscale/serve.json` from the NAS, edit it here.
-- **Project note** (Obsidian, in French): `~/Obsidian/Projets/Homelab/Projet.md`: goal, state, plan, decision log; ideas in `Idées.md`. When your work decides something (a stack added or removed, a tool, a rule), add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number), update the state and plan it changes, tell the user in one line. It is outside the repository: nothing to commit. There is no roadmap.
+- **Project note** (Obsidian, French): `~/Obsidian/Projets/Homelab/Projet.md`, ideas in `Idées.md`. When your work decides something, add a French line to its decision log (`- YYYY-MM-DD — décision — raison`, with the PR number), update the state it changes, tell the user in one line. Outside the repository; no roadmap.
 
 ## Stacks
 
@@ -16,12 +16,16 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `forgejo` | 39845 (web), 33649 (ssh) | `forgejo/{data,runner}`; CI in its own Docker |
 | `immich` | 2283 | `immich/album`, `immich/postgres` |
 | `nextcloud` | 8090 | `nextcloud/{data,config,db,redis}` |
-| `onlyoffice` | 8070 | `onlyoffice/{data,logs}`, on `nextcloud_network` |
+| `onlyoffice` | 8070 | `onlyoffice/{data,logs}` |
 | `sellio` | 2509 | Docker volumes `sellio_nas_*`; deploy with `update.sh` |
-| `tailscale` | host network | `tailscale/state` (node identity), `serve.json` |
+| `tailscale` | host | `tailscale/state`, `serve.json` |
 | `vaultwarden` | 8080 | `vaultwarden/data` |
-| `auto-update` | none | `auto-update/{backups,update.log}`; nightly image updates |
+| `auto-update` | none | `auto-update/{backups,update.log}`; nightly updates |
 | `backup` | none | `/volume1/backups/{restic,dumps}`; nightly restic backup |
+| `syncthing` | 8384, 22000 | `syncthing/{config,data}`; Obsidian vault peer |
+| `ntfy` | 8095 | `ntfy/cache`; every notification goes here |
+| `gatus` | 8085 | `gatus/{config,data}`; checks and ntfy alerts |
+| `homepage` | 3100 | `homepage/config`; dashboard |
 
 Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
 
@@ -29,13 +33,13 @@ Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da
 
 | Read | When your task... |
 |---|---|
-| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, touches Tailscale, an HTTPS address, an image tag, the nightly updates, the backups, Forgejo or the CI |
+| [`docs/agents/nas.md`](docs/agents/nas.md) | uses SSH, sudo or apt, or touches Tailscale, HTTPS, image tags, updates, backups, Forgejo, CI, Syncthing, ntfy or Gatus |
 
 ## One task per session
 
-- A session handles **one change**: a stack added, updated, moved or removed, a setting, a fix. Other work goes to a new session: say so.
+- A session handles **one change** (a stack, a setting, a fix). Other work goes to a new session: say so.
 - **End** once the change runs on the NAS, is checked, and its PR is merged. Report what changed, how it was checked, what is left.
-- Nothing lives only in the conversation: what the next session needs goes in the PR body or this file.
+- Nothing lives only in the conversation: it goes in the PR body or this file.
 
 ## Rules
 

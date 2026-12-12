@@ -1,0 +1,88 @@
+# Checks of the homelab stacks. Checks of other projects running on the NAS
+# go in other files of this folder, kept on the NAS only.
+web:
+  address: 127.0.0.1
+  port: ${WEB_PORT}
+
+storage:
+  type: sqlite
+  path: /data/gatus.db
+
+ui:
+  title: Homelab
+  header: Homelab
+
+alerting:
+  ntfy:
+    url: http://127.0.0.1:8095
+    topic: ${NTFY_TOPIC}
+    priority: 4
+    default-alert:
+      failure-threshold: 3
+      success-threshold: 2
+      send-on-resolved: true
+
+endpoints:
+  - name: Vaultwarden
+    group: services
+    url: http://127.0.0.1:8080/alive
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Nextcloud
+    group: services
+    url: http://127.0.0.1:8090/status.php
+    interval: 1m
+    conditions:
+      - "[STATUS] == 200"
+      - "[BODY].maintenance == false"
+      - "[BODY].needsDbUpgrade == false"
+    alerts: [{type: ntfy}]
+  - name: Immich
+    group: services
+    url: http://127.0.0.1:2283/api/server/ping
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY].res == pong"]
+    alerts: [{type: ntfy}]
+  - name: OnlyOffice
+    group: services
+    url: http://127.0.0.1:8070/healthcheck
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY] == true"]
+    alerts: [{type: ntfy}]
+  - name: Forgejo
+    group: services
+    url: http://127.0.0.1:39845/api/healthz
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY].status == pass"]
+    alerts: [{type: ntfy}]
+  - name: Forgejo SSH
+    group: services
+    url: tcp://127.0.0.1:33649
+    interval: 5m
+    conditions: ["[CONNECTED] == true"]
+    alerts: [{type: ntfy}]
+  - name: Sellio
+    group: services
+    url: http://127.0.0.1:2509/
+    interval: 1m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  - name: Syncthing
+    group: tools
+    url: http://127.0.0.1:8384/rest/noauth/health
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY].status == OK"]
+    alerts: [{type: ntfy}]
+  - name: Homepage
+    group: tools
+    url: http://127.0.0.1:3100/
+    interval: 5m
+    conditions: ["[STATUS] == 200"]
+    alerts: [{type: ntfy}]
+  # ntfy cannot report its own failure: this one only shows on the page
+  - name: ntfy
+    group: tools
+    url: http://127.0.0.1:8095/v1/health
+    interval: 1m
+    conditions: ["[STATUS] == 200", "[BODY].healthy == true"]

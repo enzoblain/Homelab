@@ -1,0 +1,12 @@
+title: Homelab
+theme: dark
+color: slate
+headerStyle: clean
+language: fr
+layout:
+  Services:
+    style: row
+    columns: 3
+  Outils:
+    style: row
+    columns: 3
