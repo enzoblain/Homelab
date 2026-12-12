@@ -9,6 +9,7 @@
       <outline type="rss" text="cs.PL — Programming languages" xmlUrl="https://rss.arxiv.org/rss/cs.PL"/>
     </outline>
     <outline text="Labos">
+      <outline type="rss" text="Anthropic" xmlUrl="http://rss-bridge/?action=display&amp;bridge=AnthropicNewsBridge&amp;format=Atom"/>
       <outline type="rss" text="OpenAI" xmlUrl="https://openai.com/news/rss.xml"/>
       <outline type="rss" text="Google DeepMind" xmlUrl="https://deepmind.google/blog/rss.xml"/>
       <outline type="rss" text="Google Research" xmlUrl="https://research.google/blog/rss/"/>
