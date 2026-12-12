@@ -14,7 +14,6 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | Stack | Port | Data |
 |---|---|---|
 | `forgejo` | 39845 (web), 33649 (ssh) | `forgejo/{data,runner}`; CI in its own Docker |
-| `gogs` | stopped | `gogs/data`, kept until the user deletes it |
 | `immich` | 2283 | `immich/album`, `immich/postgres` |
 | `nextcloud` | 8090 | `nextcloud/{data,config,db,redis}` |
 | `onlyoffice` | 8070 | `onlyoffice/{data,logs}`, on `nextcloud_network` |

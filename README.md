@@ -9,7 +9,6 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | Stack | What it is | Port (HTTPS on the tailnet) |
 |---|---|---|
 | [`forgejo`](docker/forgejo) | [Forgejo](https://forgejo.org), a self-hosted Git server with CI (Forgejo Actions) | 39845 (web), 33649 (SSH) |
-| [`gogs`](docker/gogs) | Former Git server, replaced by Forgejo and kept stopped | — |
 | [`immich`](docker/immich) | [Immich](https://immich.app), photo and video backup | 2283 |
 | [`nextcloud`](docker/nextcloud) | [Nextcloud](https://nextcloud.com) with MariaDB and Redis | 8090 |
 | [`onlyoffice`](docker/onlyoffice) | [OnlyOffice Docs](https://www.onlyoffice.com), document editing for Nextcloud | 8070 |
