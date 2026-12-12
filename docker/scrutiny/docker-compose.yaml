@@ -1,0 +1,32 @@
+services:
+  scrutiny:
+    # SMART health of the two disks, history and ntfy alerts before a failure.
+    # Omnibus image: web UI, collector (daily, plus at start) and InfluxDB.
+    image: ghcr.io/analogj/scrutiny:v0.10-omnibus
+    container_name: scrutiny
+    restart: always
+    cap_add:
+      - SYS_RAWIO
+    devices:
+      - /dev/sda
+      - /dev/sdb
+    environment:
+      # Alerts go to the ntfy container over its network (ntfy listens on the
+      # host's 127.0.0.1 only)
+      SCRUTINY_NOTIFY_URLS: ntfy://ntfy:80/${NTFY_TOPIC}?scheme=http&title=Scrutiny
+      TZ: Europe/Paris
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:8080"
+    volumes:
+      - /run/udev:/run/udev:ro
+      - ./config:/opt/scrutiny/config
+      - ./influxdb:/opt/scrutiny/influxdb
+    networks:
+      - default
+      - ntfy
+
+networks:
+  ntfy:
+    name: ntfy_default
+    external: true
