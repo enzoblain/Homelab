@@ -1,0 +1,20 @@
+services:
+  syncthing:
+    # Always-on peer for the folders synced between my devices (the Obsidian
+    # vault): devices sync without the Mac, and the nightly backup holds them.
+    image: syncthing/syncthing:2
+    container_name: syncthing
+    hostname: nas
+    restart: always
+    environment:
+      PUID: ${PUID}
+      PGID: ${PGID}
+    ports:
+      # Web UI: local only, served over HTTPS on the tailnet by tailscale
+      - "127.0.0.1:${GUI_PORT}:8384"
+      # Sync protocol, reached from the LAN and the tailnet
+      - "22000:22000/tcp"
+      - "22000:22000/udp"
+    volumes:
+      - ./config:/var/syncthing/config
+      - ./data:/var/syncthing/data

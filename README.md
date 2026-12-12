@@ -16,6 +16,10 @@ This repository is the reference copy of what runs on a UGREEN DXP2800 NAS (UGOS
 | [`tailscale`](docker/tailscale) | [Tailscale](https://tailscale.com) node and HTTPS for the tailnet | host network |
 | [`auto-update`](docker/auto-update) | Nightly image updates with backups, health checks and rollback | — |
 | [`backup`](docker/backup) | Nightly encrypted, versioned backup with restic | — |
+| [`syncthing`](docker/syncthing) | [Syncthing](https://syncthing.net), always-on peer for synced folders | 8384, 22000 |
+| [`ntfy`](docker/ntfy) | [ntfy](https://ntfy.sh), private push notifications | 8095 |
+| [`gatus`](docker/gatus) | [Gatus](https://gatus.io), service checks with ntfy alerts | 8085 |
+| [`homepage`](docker/homepage) | [Homepage](https://gethomepage.dev), dashboard of every service | 3100 |
 | [`vaultwarden`](docker/vaultwarden) | [Vaultwarden](https://github.com/dani-garcia/vaultwarden), a Bitwarden-compatible password manager | 8080 |
 
 Every service restarts on its own after a reboot (`restart: always`). Inside the tailnet, Tailscale serves each web port over HTTPS with a valid certificate: `https://dxp2800gt.tail457da5.ts.net:<port>`, and Vaultwarden at `https://dxp2800gt.tail457da5.ts.net` ([`serve.json`](docker/tailscale/serve.json)).

@@ -1,0 +1,50 @@
+# Links open the tailnet HTTPS addresses; siteMonitor checks from the NAS
+- Services:
+    - Vaultwarden:
+        href: https://dxp2800gt.tail457da5.ts.net
+        description: Mots de passe
+        icon: vaultwarden.svg
+        siteMonitor: http://127.0.0.1:8080/alive
+    - Nextcloud:
+        href: https://dxp2800gt.tail457da5.ts.net:8090
+        description: Fichiers
+        icon: nextcloud.svg
+        siteMonitor: http://127.0.0.1:8090/status.php
+    - Immich:
+        href: https://dxp2800gt.tail457da5.ts.net:2283
+        description: Photos
+        icon: immich.svg
+        siteMonitor: http://127.0.0.1:2283/api/server/ping
+    - OnlyOffice:
+        href: https://dxp2800gt.tail457da5.ts.net:8070
+        description: Documents dans Nextcloud
+        icon: onlyoffice.svg
+        siteMonitor: http://127.0.0.1:8070/healthcheck
+    - Forgejo:
+        href: https://dxp2800gt.tail457da5.ts.net:39845
+        description: Git et CI
+        icon: forgejo.svg
+        siteMonitor: http://127.0.0.1:39845/api/healthz
+    - Sellio:
+        href: https://dxp2800gt.tail457da5.ts.net:2509
+        description: Ventes
+        icon: mdi-storefront-outline
+        siteMonitor: http://127.0.0.1:2509/
+- Outils:
+    - Gatus:
+        href: https://dxp2800gt.tail457da5.ts.net:8085
+        description: État des services
+        icon: gatus.svg
+        widget:
+          type: gatus
+          url: http://127.0.0.1:8085
+    - Syncthing:
+        href: https://dxp2800gt.tail457da5.ts.net:8384
+        description: Synchronisation
+        icon: syncthing.svg
+        siteMonitor: http://127.0.0.1:8384/rest/noauth/health
+    - ntfy:
+        href: https://dxp2800gt.tail457da5.ts.net:8095
+        description: Notifications
+        icon: ntfy.svg
+        siteMonitor: http://127.0.0.1:8095/v1/health

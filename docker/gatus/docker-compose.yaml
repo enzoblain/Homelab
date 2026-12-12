@@ -1,0 +1,17 @@
+services:
+  gatus:
+    # Checks every service each minute and alerts through ntfy when one is
+    # down for 3 checks in a row, then again when it is back.
+    image: twinproduction/gatus:stable
+    container_name: gatus
+    restart: always
+    # Host network: services are checked on 127.0.0.1, ntfy too
+    network_mode: host
+    environment:
+      GATUS_CONFIG_PATH: /config
+      NTFY_TOPIC: ${NTFY_TOPIC}
+      WEB_PORT: ${WEB_PORT}
+    volumes:
+      # Every .yaml file in ./config is merged
+      - ./config:/config:ro
+      - ./data:/data
