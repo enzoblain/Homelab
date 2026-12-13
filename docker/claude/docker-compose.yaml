@@ -1,0 +1,37 @@
+services:
+  claude:
+    # Claude Code on the NAS, driven from the Claude apps (Code tab) through
+    # Remote Control: sessions keep running when the Mac or phone is closed.
+    # It sees only its home (settings, skills, projects) and the Obsidian vault
+    # of the syncthing stack, and has no Docker access.
+    build: .
+    image: homelab/claude:local
+    container_name: claude
+    restart: always
+    user: "${PUID}:${PGID}"
+    tty: true
+    stdin_open: true
+    init: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 2g
+    cpus: 2
+    environment:
+      HOME: /home/claude
+      TZ: Europe/Paris
+      GH_TOKEN: ${GH_TOKEN}
+      GIT_NAME: ${GIT_NAME}
+      GIT_EMAIL: ${GIT_EMAIL}
+    volumes:
+      - ./home:/home/claude
+      # Same path as on the Mac (~/Obsidian), so the skills work unchanged
+      - /volume1/docker/syncthing/data/Obsidian:/home/claude/Obsidian
+    networks:
+      - default
+      # The notification hook posts to ntfy over its network
+      - ntfy
+
+networks:
+  ntfy:
+    name: ntfy_default
+    external: true
