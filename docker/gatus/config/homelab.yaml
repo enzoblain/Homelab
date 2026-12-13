@@ -13,10 +13,17 @@ ui:
   header: Homelab
 
 alerting:
-  ntfy:
+  # ntfy through the custom provider: the built-in one sends English text and
+  # emoji tags. The title is the service, the message says what happened.
+  custom:
     url: http://127.0.0.1:8095
-    topic: ${NTFY_TOPIC}
-    priority: 4
+    method: POST
+    body: |
+      {"topic": "${NTFY_TOPIC}", "title": "[ENDPOINT_NAME]", "message": "Le service [ALERT_TRIGGERED_OR_RESOLVED].", "priority": 4}
+    placeholders:
+      ALERT_TRIGGERED_OR_RESOLVED:
+        TRIGGERED: "ne répond plus depuis 3 minutes"
+        RESOLVED: "répond de nouveau"
     default-alert:
       failure-threshold: 3
       success-threshold: 2
@@ -28,7 +35,7 @@ endpoints:
     url: http://127.0.0.1:8080/alive
     interval: 1m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Nextcloud
     group: services
     url: http://127.0.0.1:8090/status.php
@@ -37,79 +44,79 @@ endpoints:
       - "[STATUS] == 200"
       - "[BODY].maintenance == false"
       - "[BODY].needsDbUpgrade == false"
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Immich
     group: services
     url: http://127.0.0.1:2283/api/server/ping
     interval: 1m
     conditions: ["[STATUS] == 200", "[BODY].res == pong"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: OnlyOffice
     group: services
     url: http://127.0.0.1:8070/healthcheck
     interval: 1m
     conditions: ["[STATUS] == 200", "[BODY] == true"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Forgejo
     group: services
     url: http://127.0.0.1:39845/api/healthz
     interval: 1m
     conditions: ["[STATUS] == 200", "[BODY].status == pass"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Forgejo SSH
     group: services
     url: tcp://127.0.0.1:33649
     interval: 5m
     conditions: ["[CONNECTED] == true"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Sellio
     group: services
     url: http://127.0.0.1:2509/
     interval: 1m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Syncthing
     group: tools
     url: http://127.0.0.1:8384/rest/noauth/health
     interval: 1m
     conditions: ["[STATUS] == 200", "[BODY].status == OK"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Miniflux
     group: tools
     url: http://127.0.0.1:8180/healthcheck
     interval: 1m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Kiwix
     group: tools
     url: http://127.0.0.1:8190/
     interval: 5m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Scrutiny
     group: tools
     url: http://127.0.0.1:8210/api/health
     interval: 5m
     conditions: ["[STATUS] == 200", "[BODY].success == true"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Beszel
     group: tools
     url: http://127.0.0.1:8220/api/health
     interval: 5m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Khoj
     group: tools
     url: http://127.0.0.1:8230/api/health
     interval: 5m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   - name: Homepage
     group: tools
     url: http://127.0.0.1:3100/
     interval: 5m
     conditions: ["[STATUS] == 200"]
-    alerts: [{type: ntfy}]
+    alerts: [{type: custom}]
   # ntfy cannot report its own failure: this one only shows on the page
   - name: ntfy
     group: tools

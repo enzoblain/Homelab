@@ -27,9 +27,9 @@ exec 9>"$BACKUP_ROOT/lock"
 flock -n 9 || exit 0
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
-notify() {  # $1 title, $2 tags, $3 message
+notify() {  # $1 title, $2 message; plain French, no tags (they show as emoji)
   [ -n "${NTFY_TOPIC:-}" ] || return 0
-  wget -q -O /dev/null --header "Title: $1" --header "Tags: $2" --post-data "$3" \
+  wget -q -O /dev/null --header "Title: $1" --post-data "$2" \
     "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" || log "notification failed"
 }
 restic() {
@@ -64,9 +64,9 @@ copy_stopped() {  # $1 stack
 }
 
 log "start"
-[ -n "${RESTIC_PASSWORD:-}" ] || { fail "RESTIC_PASSWORD is empty"; notify "Homelab: backup failed" warning "$errors"; exit 1; }
+[ -n "${RESTIC_PASSWORD:-}" ] || { fail "RESTIC_PASSWORD is empty"; notify "La sauvegarde a échoué" "Erreur : ${errors#; }."; exit 1; }
 if [ ! -f "$REPO/config" ]; then
-  restic init >> "$LOG" 2>&1 || { fail "restic init"; notify "Homelab: backup failed" warning "$errors"; exit 1; }
+  restic init >> "$LOG" 2>&1 || { fail "restic init"; notify "La sauvegarde a échoué" "Erreur : ${errors#; }."; exit 1; }
 fi
 
 dump immich immich_postgres 'pg_dumpall -U "$POSTGRES_USER"' "dump complete"
@@ -106,7 +106,7 @@ fi
 size=$(du -sh "$REPO" | cut -f1)
 if [ -n "$errors" ]; then
   log "end with errors${errors} (repository $size)"
-  notify "Homelab: backup failed" warning "Errors${errors}. See backup/backup.log on the NAS."
+  notify "La sauvegarde a échoué" "Erreurs : ${errors#; }. Détails dans backup/backup.log sur le NAS."
 else
   log "end, ok (repository $size)"
 fi
