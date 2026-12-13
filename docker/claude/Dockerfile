@@ -16,4 +16,6 @@ ENV PATH=/home/claude/.local/bin:/home/claude/.cargo/bin:/home/claude/.local/go/
 COPY entrypoint.sh claude-journal task-runner /usr/local/bin/
 COPY CLAUDE.md /usr/local/share/claude/CLAUDE.md
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
-CMD ["claude", "remote-control", "--name", "NAS"]
+# No session pre-created at start: each restart would add an empty
+# conversation in the apps; conversations start from the app only
+CMD ["claude", "remote-control", "--name", "NAS", "--no-create-session-in-dir"]
