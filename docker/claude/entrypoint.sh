@@ -52,7 +52,9 @@ for id in $(claude-journal startup 2>/dev/null); do
 done
 task-runner watch >/dev/null 2>&1 &
 
-# Usage of the container, read by the status page (nasrun stack) every few seconds
+# Usage of the container, read by the status page (nasrun stack) every few
+# seconds; memory is what the programs use (anon), not the file cache that the
+# kernel gives back when needed
 usage() {
   local dir="$HOME/.claude/status" cg=/sys/fs/cgroup prev now cpu
   mkdir -p "$dir"
@@ -62,7 +64,7 @@ usage() {
     cpu=$(awk -v a="$prev" -v b="$now" 'BEGIN {printf "%.2f", (b - a) / 5000000}')
     prev=$now
     printf '{"time": %s, "cpus": %s, "memory": %s, "memoryMax": "%s", "pids": %s}\n' \
-      "$(date +%s)" "$cpu" "$(cat $cg/memory.current 2>/dev/null || echo 0)" \
+      "$(date +%s)" "$cpu" "$(awk '/^anon / {print $2}' $cg/memory.stat 2>/dev/null || echo 0)" \
       "$(cat $cg/memory.max 2>/dev/null)" "$(cat $cg/pids.current 2>/dev/null || echo 0)" > "$dir/usage.json.tmp" \
       && mv "$dir/usage.json.tmp" "$dir/usage.json"
   done

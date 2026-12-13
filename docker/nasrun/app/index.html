@@ -59,8 +59,6 @@
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
   dialog .cancel { color: var(--text); }
   dialog .confirm { background: var(--danger); color: #fff; border-color: var(--danger); }
-  .request { margin-top: 12px; font-size: 15px; white-space: pre-wrap; word-break: break-word;
-    max-height: 12em; overflow: auto; }
   .usage { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
   .usage .grid { margin-top: 0; }
   h2:first-of-type { margin-top: 0; }
@@ -185,7 +183,6 @@ function conv(c) {
     el("div", {}, el("p", { class: "name" }, c.name), state),
     c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
   const box = el("article", { class: "job", "aria-label": c.name }, top);
-  if (c.request) box.append(el("div", { class: "request" }, c.request));
   if (!c.working) {
     const hide = el("button", { type: "button", class: "quiet" }, "Retirer de la page");
     hide.addEventListener("click", () => setHidden(c, true));
