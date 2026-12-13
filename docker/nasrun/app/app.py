@@ -3,7 +3,12 @@
 Reads the job folders written by nasrun-agent (mounted read-only) and has no
 Docker access. A stop request is a file dropped in the requests folder; the
 job's supervisor picks it up within a few seconds.
+
+Also shows what Claude Code on the NAS (stack claude) is doing: its
+conversations are read from their transcripts, mounted read-only, and its
+usage from a file the claude container writes every few seconds.
 """
+import calendar
 import json
 import os
 import re
@@ -19,6 +24,12 @@ INDEX = (Path(__file__).parent / "index.html").read_bytes()
 JOB_ID = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 ACTIVE = {"queued", "pull", "build", "setup", "running"}
 LOG_LINES = 40
+CLAUDE = Path(os.environ.get("CLAUDE_DIR", "/claude"))
+HIDDEN = Path(os.environ.get("HIDDEN_DIR", "/hidden"))  # conversations removed from the page
+CONV_ID = re.compile(r"^[0-9a-f-]{36}$")
+RECENT_DAYS = 7      # conversations shown
+WORKING_IDLE = 900   # a turn with no write for this long is treated as stopped
+STEPS = 12
 
 
 def read(path, default=""):
@@ -137,6 +148,137 @@ def jobs():
     return found
 
 
+def short(text, n):
+    text = " ".join(str(text).split())
+    return text if len(text) <= n else text[: n - 1] + "…"
+
+
+def prompt_text(rec):
+    """Text typed by the user, or None for tool results and injected messages."""
+    if rec.get("type") != "user" or rec.get("isMeta") or rec.get("isSidechain"):
+        return None
+    c = rec.get("message", {}).get("content")
+    if isinstance(c, str):
+        text = c
+    elif isinstance(c, list) and c and all(isinstance(x, dict) and x.get("type") == "text" for x in c):
+        text = " ".join(x.get("text", "") for x in c)
+    else:
+        return None
+    if text.lstrip().startswith("<"):  # command output, reminders, task notifications
+        return None
+    return text
+
+
+def step(block):
+    """One tool call, in a few words."""
+    name, inp = block.get("name", "?"), block.get("input") or {}
+    detail = (inp.get("description") or inp.get("file_path") or inp.get("command") or inp.get("pattern")
+              or inp.get("url") or inp.get("query") or inp.get("prompt") or "")
+    if inp.get("file_path"):
+        detail = inp["file_path"].replace("/home/claude/", "~/")
+    return {"tool": name, "detail": short(detail, 140)}
+
+
+def stamp(value):
+    try:
+        return calendar.timegm(time.strptime(value[:19], "%Y-%m-%dT%H:%M:%S"))
+    except (TypeError, ValueError):
+        return None
+
+
+def tail_records(path, size=1 << 20):
+    with path.open("rb") as f:
+        f.seek(0, os.SEEK_END)
+        end = f.tell()
+        f.seek(max(0, end - size))
+        raw = f.read().decode(errors="replace").splitlines()
+    if end > size:
+        raw = raw[1:]  # first line is cut
+    out = []
+    for line in raw:
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            continue
+    return out
+
+
+def conversation(path, names):
+    first = None
+    with path.open("rb") as f:
+        for line in f:
+            try:
+                rec = json.loads(line)
+            except ValueError:
+                continue
+            if prompt_text(rec):
+                first = rec
+                break
+    if not first:
+        return None
+    recs = tail_records(path)
+    sid = path.stem
+    name = read(names / sid)
+    title = next((r.get("customTitle") for r in reversed(recs) if r.get("type") == "custom-title"), None)
+    steps, last_text, turn_start, last_prompt, ended = [], "", None, "", False
+    for r in recs:
+        if r.get("isSidechain"):
+            continue
+        text = prompt_text(r)
+        if text:
+            turn_start, last_prompt, steps, ended = stamp(r.get("timestamp")), text, [], False
+            continue
+        if r.get("type") == "assistant":
+            msg = r.get("message", {})
+            for block in msg.get("content") or []:
+                if block.get("type") == "tool_use":
+                    steps.append(step(block))
+                elif block.get("type") == "text" and block.get("text", "").strip():
+                    last_text = block["text"]
+            ended = msg.get("stop_reason") == "end_turn"
+        elif r.get("type") == "user":
+            ended = False  # a tool result: the turn goes on
+    mtime = path.stat().st_mtime
+    working = not ended and time.time() - mtime < WORKING_IDLE
+    return {
+        "id": sid,
+        "name": name or title or short(prompt_text(first), 60),
+        "folder": (first.get("cwd") or "").replace("/home/claude", "~"),
+        "started": stamp(first.get("timestamp")),
+        "turnStarted": turn_start,
+        "lastActivity": int(mtime),
+        "working": working,
+        "prompt": short(last_prompt, 400),
+        "steps": steps[-STEPS:],
+        "stepCount": len(steps),
+        "reply": short(last_text, 600),
+    }
+
+
+def claude():
+    projects, names = CLAUDE / "projects", CLAUDE / "sessions"
+    if not projects.is_dir():
+        return {"available": False, "conversations": []}
+    limit = time.time() - RECENT_DAYS * 86400
+    convs = []
+    for path in projects.glob("*/*.jsonl"):
+        try:
+            if path.stat().st_mtime < limit:
+                continue
+            c = conversation(path, names)
+        except OSError:
+            continue
+        if c and not (HIDDEN / c["id"]).exists():
+            convs.append(c)
+    convs.sort(key=lambda c: (not c["working"], -c["lastActivity"]))
+    usage = None
+    try:
+        usage = json.loads(read(CLAUDE / "status" / "usage.json"))
+    except ValueError:
+        pass
+    return {"available": True, "conversations": convs[:30], "usage": usage}
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "nasrun-page"
 
@@ -156,6 +298,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, INDEX, "text/html")
         elif self.path == "/api/jobs":
             self.send(200, {"now": int(time.time()), "jobs": jobs()})
+        elif self.path == "/api/claude":
+            self.send(200, {"now": int(time.time()), **claude()})
         elif self.path == "/api/health":
             self.send(200, {"ok": JOBS.is_dir()})
         else:
@@ -165,6 +309,16 @@ class Handler(BaseHTTPRequestHandler):
         # Same-origin fetch only: a cross-site form cannot set this header
         if self.headers.get("X-Requested-With") != "nasrun":
             return self.send(403, {"error": "requête refusée"})
+        m = re.fullmatch(r"/api/claude/([^/]+)/(hide|show)", self.path)
+        if m:
+            if not CONV_ID.match(m.group(1)) or not any((CLAUDE / "projects").glob(f"*/{m.group(1)}.jsonl")):
+                return self.send(404, {"error": "conversation introuvable"})
+            mark = HIDDEN / m.group(1)
+            if m.group(2) == "hide":
+                mark.touch()
+            elif mark.exists():
+                mark.unlink()
+            return self.send(200, {"ok": True})
         m = re.fullmatch(r"/api/jobs/([^/]+)/stop", self.path)
         if not m or not JOB_ID.match(m.group(1)) or not (JOBS / m.group(1) / "job.env").exists():
             return self.send(404, {"error": "job introuvable"})

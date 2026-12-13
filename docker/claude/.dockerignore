@@ -1,0 +1,4 @@
+# Only the Dockerfile, entrypoint.sh and CLAUDE.md go in the image: never the
+# home (login, toolchains, several GB) or the secrets
+home
+.env
