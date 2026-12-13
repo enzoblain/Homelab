@@ -27,18 +27,22 @@ command -v uv >/dev/null || try sh -c 'curl -fsSL https://astral.sh/uv/install.s
 command -v forge >/dev/null || try sh -c 'curl -fsSL https://foundry.paradigm.xyz | bash && "$HOME/.foundry/bin/foundryup"'
 command -v tectonic >/dev/null || try sh -c 'cd "$HOME/.local/bin" && curl -fsSL https://drop-sh.fullyjustified.net | sh'
 
-# Journal in the vault (claude-journal) and runner of the tasks sent from the
-# Mac (task-runner): hooks added to the settings if missing
+# Journal in the vault (claude-journal), runner of the tasks sent from the
+# Mac (task-runner) and memory guard (mem-guard): hooks added to the settings
+# if missing
 s="$HOME/.claude/settings.json"
 if [ -f "$s" ]; then
-  for pair in UserPromptSubmit:prompt Stop:stop; do
-    ev=${pair%%:*} arg=${pair#*:}
-    if ! jq -e --arg e "$ev" --arg c "claude-journal $arg" '[.hooks[$e][]?.hooks[]?.command] | index($c)' "$s" >/dev/null; then
-      jq --arg e "$ev" --arg c "claude-journal $arg" '.hooks[$e] += [{"hooks": [{"type": "command", "command": $c, "timeout": 20}]}]' "$s" > "$s.new"
+  for pair in "UserPromptSubmit:claude-journal prompt" "Stop:claude-journal stop" "PostToolUse:mem-guard notice"; do
+    ev=${pair%%:*} cmd=${pair#*:}
+    if ! jq -e --arg e "$ev" --arg c "$cmd" '[.hooks[$e][]?.hooks[]?.command] | index($c)' "$s" >/dev/null; then
+      jq --arg e "$ev" --arg c "$cmd" '.hooks[$e] += [{"hooks": [{"type": "command", "command": $c, "timeout": 20}]}]' "$s" > "$s.new"
       mv "$s.new" "$s"
     fi
   done
 fi
+# A program that fills the memory is killed alone, and Claude is told
+# (mem-guard watch, and its PostToolUse hook above)
+mem-guard watch >/dev/null 2>&1 &
 # The restart cut whatever ran: the journal says so, app conversations are
 # notified (a message in the conversation resumes them), the runner relaunches
 # the tasks sent from the Mac

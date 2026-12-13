@@ -1,0 +1,72 @@
+#!/bin/bash
+# Keeps a memory overrun on the program that causes it, not on Claude.
+#
+#   mem-guard watch    every 2 seconds: the programs Claude launches get the
+#                      highest OOM score (the kernel kills them before Claude);
+#                      when they use more than LIMIT % of the container memory,
+#                      the biggest one is killed (SIGKILL, exit code 137) and
+#                      the kill is logged
+#   mem-guard notice   PostToolUse hook: tells the session about the kills it
+#                      has not seen yet, so Claude knows why its program died
+#
+# Without it, a program that fills the memory makes the kernel thrash: every
+# process crawls, multiprocessing pools hang, and Claude cannot tell why.
+CG=/sys/fs/cgroup
+LOG="$HOME/.claude/status/memory-kills.log"
+SEEN="$HOME/.claude/status/memory-seen"
+LIMIT=${MEM_GUARD_LIMIT:-90}
+# Claude itself and the container's own scripts are never chosen
+PROTECTED=" docker-init claude entrypoint.sh task-runner mem-guard claude-journal sleep "
+
+protected() { case "$PROTECTED" in *" $(cat "/proc/$1/comm" 2>/dev/null) "*) return 0 ;; esac; [ "$1" = 1 ]; }
+rss_kb() { awk '/^VmRSS:/ {print $2}' "/proc/$1/status" 2>/dev/null; }
+gb() { awk -v k="$1" 'BEGIN {printf "%.1f", k / 1048576}' | tr . ,; }
+
+watch() {
+  mkdir -p "$(dirname "$LOG")" "$SEEN"
+  local max anon pid p r best best_rss
+  while sleep 2; do
+    max=$(cat $CG/memory.max 2>/dev/null)
+    best= best_rss=0
+    for p in /proc/[0-9]*; do
+      pid=${p#/proc/}
+      protected "$pid" && continue
+      [ "$(cat "$p/oom_score_adj" 2>/dev/null)" = 1000 ] || echo 1000 > "$p/oom_score_adj" 2>/dev/null
+      r=$(rss_kb "$pid"); [ -n "$r" ] && [ "$r" -gt "$best_rss" ] && best=$pid best_rss=$r
+    done
+    case "$max" in ''|max) continue ;; esac
+    # What the programs hold: anon in memory plus what went to swap; the file
+    # cache is given back on demand
+    anon=$(( $(awk '/^anon / {print $2}' $CG/memory.stat 2>/dev/null || echo 0) + $(cat $CG/memory.swap.current 2>/dev/null || echo 0) ))
+    [ -n "$best" ] && [ $((anon * 100)) -gt $((max * LIMIT)) ] || continue
+    local cmd; cmd=$(tr '\0\n\t' '   ' < "/proc/$best/cmdline" 2>/dev/null | cut -c1-300)
+    kill -9 "$best" 2>/dev/null || continue
+    printf '%s\tPID %s\t%s Go\tconteneur à %s Go sur %s Go\t%s\n' "$(date '+%F %T')" "$best" \
+      "$(gb "$best_rss")" "$(gb $((anon / 1024)))" "$(gb $((max / 1024)))" "$cmd" >> "$LOG"
+    sleep 3
+  done
+}
+
+# Prints, once per session, the kills logged since the session last looked
+notice() {
+  [ -s "$LOG" ] || exit 0
+  local sid lines seen new
+  sid=$(jq -r '.session_id // empty' 2>/dev/null); [ -n "$sid" ] || exit 0
+  mkdir -p "$SEEN"
+  lines=$(wc -l < "$LOG")
+  # A new session starts after the kills already logged
+  [ -f "$SEEN/$sid" ] || { echo "$lines" > "$SEEN/$sid"; exit 0; }
+  seen=$(cat "$SEEN/$sid"); [ "$lines" -gt "$seen" ] || exit 0
+  echo "$lines" > "$SEEN/$sid"
+  new=$(tail -n $((lines - seen)) "$LOG")
+  jq -n --arg t "Mémoire : la garde du conteneur (limite $(gb $(($(cat $CG/memory.max) / 1024))) Go) a tué ce programme, qui la remplissait (code de sortie 137, « Killed ») :
+$new
+Si c'est un des tiens, ce n'est pas un bug de ton code : réduis la mémoire (moins de processus en parallèle, lots plus petits) et relance. Un multiprocessing.Pool dont un processus est tué attend sans fin : arrête-le. Journal : ~/.claude/status/memory-kills.log." \
+    '{hookSpecificOutput: {hookEventName: "PostToolUse", additionalContext: $t}}'
+}
+
+case "$1" in
+  watch) watch ;;
+  notice) notice ;;
+  *) echo "usage: mem-guard watch | notice" >&2; exit 2 ;;
+esac
