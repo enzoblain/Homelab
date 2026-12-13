@@ -15,12 +15,12 @@ STATE=$HERE/digest.last   # Unix time of the last digest sent
 MAX_ENTRIES=300           # caps the cost of a day with a flood of papers
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
-notify() {  # $1 title, $2 tags, $3 message
+notify() {  # $1 title, $2 message; plain French, no tags (they show as emoji)
   [ -n "${NTFY_TOPIC:-}" ] || return 0
-  curl -sf -o /dev/null -H "Title: $1" -H "Tags: $2" -H "Click: ${BASE_URL:-}" \
-    --data-binary "$3" "${NTFY_SERVER:-http://127.0.0.1:8095}/$NTFY_TOPIC" || log "notification failed"
+  curl -sf -o /dev/null -H "Title: $1" -H "Click: ${BASE_URL:-}" \
+    --data-binary "$2" "${NTFY_SERVER:-http://127.0.0.1:8095}/$NTFY_TOPIC" || log "notification failed"
 }
-die() { log "ERROR: $1"; notify "Veille : échec" "warning" "$1 (voir digest.log)"; exit 1; }
+die() { log "ERROR: $1"; notify "La veille a échoué" "$1. Détails dans veille/digest.log sur le NAS."; exit 1; }
 
 [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY manquante dans .env"
 now=$(date +%s)
@@ -61,6 +61,6 @@ stop=$(echo "$response" | jq -r '.stop_reason')
 text=$(echo "$response" | jq -r '[.content[] | select(.type == "text") | .text] | join("\n")')
 usage=$(echo "$response" | jq -r '"\(.usage.input_tokens) in, \(.usage.output_tokens) out"')
 
-notify "Veille du $(date +%d/%m) · $count articles" "newspaper" "$text"
+notify "Veille du $(date +%d/%m), $count articles" "$text"
 echo "$now" > "$STATE"
 log "ok: $count entries, $usage, $MODEL"

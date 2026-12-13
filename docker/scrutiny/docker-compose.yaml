@@ -11,9 +11,10 @@ services:
       - /dev/sda
       - /dev/sdb
     environment:
-      # Alerts go to the ntfy container over its network (ntfy listens on the
-      # host's 127.0.0.1 only)
-      SCRUTINY_NOTIFY_URLS: ntfy://ntfy:80/${NTFY_TOPIC}?scheme=http&title=Scrutiny
+      # Alerts go through notify.sh (plain French text) to the ntfy container
+      # over its network (ntfy listens on the host's 127.0.0.1 only)
+      SCRUTINY_NOTIFY_URLS: script:///opt/scrutiny/notify.sh
+      NTFY_TOPIC: ${NTFY_TOPIC}
       TZ: Europe/Paris
     ports:
       # Local only: tailscale serves it over HTTPS on the tailnet
@@ -22,6 +23,7 @@ services:
       - /run/udev:/run/udev:ro
       - ./config:/opt/scrutiny/config
       - ./influxdb:/opt/scrutiny/influxdb
+      - ./notify.sh:/opt/scrutiny/notify.sh:ro
     networks:
       - default
       - ntfy

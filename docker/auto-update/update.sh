@@ -28,9 +28,9 @@ exec 9>"$STATE/lock"
 flock -n 9 || exit 0
 
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
-notify() {  # $1 title, $2 tags, $3 message
+notify() {  # $1 title, $2 message; plain French, no tags (they show as emoji)
   [ -n "${NTFY_TOPIC:-}" ] || return 0
-  wget -q -O /dev/null --header "Title: $1" --header "Tags: $2" --post-data "$3" \
+  wget -q -O /dev/null --header "Title: $1" --post-data "$2" \
     "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" || log "notification failed"
 }
 
@@ -142,7 +142,10 @@ rmdir "$HERE/backups/$date_dir" 2>/dev/null
 
 log "end (updated:${updated:- none}; failed:${failed:- none})"
 if [ -n "$failed" ]; then
-  notify "Homelab: update failed" "warning" "Failed:$failed. Updated:${updated:- none}. See auto-update/update.log on the NAS."
+  list() { echo $1 | sed 's/ /, /g'; }
+  msg="Échec pour $(list "$failed"), remis à la version précédente."
+  [ -n "$updated" ] && msg="$msg Mis à jour : $(list "$updated")."
+  notify "La mise à jour a échoué" "$msg Détails dans auto-update/update.log sur le NAS."
 elif [ -n "$updated" ]; then
-  notify "Homelab: updated" "white_check_mark" "Updated:$updated."
+  notify "Services mis à jour" "Nouvelles versions installées : $(echo $updated | sed 's/ /, /g')."
 fi
