@@ -117,7 +117,6 @@ def job(d):
         "toFetch": status not in ACTIVE and env.get("FETCH") == "1",
         "elapsed": int((float(ended) if ended else now) - start) if start else 0,
         "image": env.get("IMAGE") or "Dockerfile",
-        "command": readable_command(env.get("CMD", "")),
         "network": env.get("NET") == "bridge",
         "cpus": env.get("CPUS", ""),
         "memory": env.get("MEM", ""),
@@ -132,7 +131,6 @@ def job(d):
             "memoryPercent": stats.get("MemPerc", ""),
             "pids": stats.get("PIDs", ""),
         },
-        "log": log_tail(d / "run.log"),
     }
 
 
@@ -177,6 +175,23 @@ def step(block):
     if inp.get("file_path"):
         detail = inp["file_path"].replace("/home/claude/", "~/")
     return {"tool": name, "detail": short(detail, 140)}
+
+
+def description(text, n=420):
+    """What was asked, as plain sentences: the start of the first request
+    without Markdown headings, emphasis, code fences or lists marks."""
+    lines, fence = [], False
+    for line in text.splitlines():
+        line = line.strip()
+        if line.startswith("```"):
+            fence = not fence
+            continue
+        if fence or not line or line.startswith(("#", "---", "|", ">")):
+            continue
+        line = re.sub(r"^([-*+]|\d+[.)])\s+", "", line)
+        line = re.sub(r"[*_`]{1,3}([^*_`]+)[*_`]{1,3}", r"\1", line)
+        lines.append(line)
+    return short(" ".join(lines), n)
 
 
 def stamp(value):
@@ -248,10 +263,7 @@ def conversation(path, names):
         "turnStarted": turn_start,
         "lastActivity": int(mtime),
         "working": working,
-        "prompt": short(last_prompt, 400),
-        "steps": steps[-STEPS:],
-        "stepCount": len(steps),
-        "reply": short(last_text, 600),
+        "request": description(prompt_text(first)),
     }
 
 
