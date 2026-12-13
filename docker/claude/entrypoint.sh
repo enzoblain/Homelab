@@ -27,6 +27,31 @@ command -v uv >/dev/null || try sh -c 'curl -fsSL https://astral.sh/uv/install.s
 command -v forge >/dev/null || try sh -c 'curl -fsSL https://foundry.paradigm.xyz | bash && "$HOME/.foundry/bin/foundryup"'
 command -v tectonic >/dev/null || try sh -c 'cd "$HOME/.local/bin" && curl -fsSL https://drop-sh.fullyjustified.net | sh'
 
+# Journal in the vault (claude-journal) and runner of the tasks sent from the
+# Mac (task-runner): hooks added to the settings if missing
+s="$HOME/.claude/settings.json"
+if [ -f "$s" ]; then
+  for pair in UserPromptSubmit:prompt Stop:stop; do
+    ev=${pair%%:*} arg=${pair#*:}
+    if ! jq -e --arg e "$ev" --arg c "claude-journal $arg" '[.hooks[$e][]?.hooks[]?.command] | index($c)' "$s" >/dev/null; then
+      jq --arg e "$ev" --arg c "claude-journal $arg" '.hooks[$e] += [{"hooks": [{"type": "command", "command": $c, "timeout": 20}]}]' "$s" > "$s.new"
+      mv "$s.new" "$s"
+    fi
+  done
+fi
+# The restart cut whatever ran: the journal says so, app conversations are
+# notified (a message in the conversation resumes them), the runner relaunches
+# the tasks sent from the Mac
+for id in $(claude-journal startup 2>/dev/null); do
+  [ -f "$HOME/.claude/tasks/$id.dir" ] && continue
+  . "$HOME/.claude/notify/config" 2>/dev/null
+  n=$(cat "$HOME/.claude/notify/sessions/$id" 2>/dev/null || echo "Une conversation")
+  [ -n "${NTFY_TOPIC:-}" ] && curl -s -m 10 -H "Title: $n a été interrompu" \
+    --data-binary "Le NAS a redémarré. Envoie un message dans la conversation pour la reprendre." \
+    "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null 2>&1 || true
+done
+task-runner watch >/dev/null 2>&1 &
+
 # Usage of the container, read by the status page (nasrun stack) every few seconds
 usage() {
   local dir="$HOME/.claude/status" cg=/sys/fs/cgroup prev now cpu
