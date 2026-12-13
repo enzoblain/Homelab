@@ -1,0 +1,85 @@
+#!/bin/bash
+# Runs the tasks sent from the Mac (nas-claude skill, script nas-task) and
+# relaunches them after an interruption (restart of the container or the NAS).
+# A task is ~/.claude/tasks/<id>.{md,dir} written by nas-task: the message to
+# send, and the working folder. Each run writes .pid while it lasts, then .exit.
+#
+#   task-runner run <id>      runs (or resumes) the task, in the foreground
+#   task-runner watch         at start then every minute, relaunches the
+#                             interrupted tasks (3 tries) and notifies
+#   task-runner ps | status <id> | stop <id> | done <id>
+T="$HOME/.claude/tasks"
+MAX_TRIES=3
+mkdir -p "$T"
+
+name() { cat "$HOME/.claude/notify/sessions/$1" 2>/dev/null || echo "Une tâche"; }
+notify() { # title message
+  local NTFY_TOPIC="" NTFY_SERVER=""
+  . "$HOME/.claude/notify/config" 2>/dev/null
+  [ -n "$NTFY_TOPIC" ] && curl -s -m 10 -H "Title: $1" --data-binary "$2" "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null 2>&1
+}
+alive() { local p; p=$(cat "$T/$1.pid" 2>/dev/null) && [ -n "$p" ] && grep -qa -- "$1" "/proc/$p/cmdline" 2>/dev/null; }
+status() {
+  if [ -f "$T/$1.stopped" ]; then echo arrêtée
+  elif alive "$1"; then echo "en cours"
+  elif [ -f "$T/$1.exit" ]; then [ "$(cat "$T/$1.exit")" = 0 ] && echo terminée || echo échec
+  else echo interrompue; fi
+}
+
+run() {
+  local id=$1 flag=--session-id
+  [ -f "$T/$id.dir" ] || { echo "tâche inconnue: $id" >&2; return 1; }
+  [ -f "$T/$id.brief" ] || cp "$T/$id.md" "$T/$id.brief"
+  # Once the conversation exists, every run continues it
+  find "$HOME/.claude/projects" -name "$id.jsonl" 2>/dev/null | grep -q . && flag=--resume
+  rm -f "$T/$id.exit" "$T/$id.stopped"
+  cd "$(cat "$T/$id.dir")" || return 1
+  exec 9>"$T/$id.pid"; echo $BASHPID >&9
+  claude -p $flag "$id" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
+  echo $? > "$T/$id.exit"
+  rm -f "$T/$id.pid"
+}
+
+relaunch() {
+  local id=$1 tries
+  tries=$(( $(cat "$T/$id.tries" 2>/dev/null || echo 0) + 1 ))
+  if [ "$tries" -gt "$MAX_TRIES" ]; then
+    echo 1 > "$T/$id.exit"
+    claude-journal event "$id" échec "Interrompue $MAX_TRIES fois : abandonnée. Demande à Claude de la reprendre."
+    notify "$(name "$id") n'a pas pu se terminer" "Interrompue $MAX_TRIES fois, la tâche est abandonnée."
+    return
+  fi
+  echo "$tries" > "$T/$id.tries"
+  printf '%s\n' "Tu as été interrompu par un redémarrage du NAS ou du conteneur. Reprends exactement où tu en étais : vérifie ce qui est déjà fait (fichiers, git, commits) sans le refaire, termine la tâche, puis donne ton bilan." > "$T/$id.md"
+  claude-journal event "$id" "en cours" "Relancée automatiquement après une interruption (essai $tries sur $MAX_TRIES)."
+  notify "$(name "$id") a été relancé" "La tâche a été interrompue et reprend où elle en était."
+  setsid "$0" run "$id" >/dev/null 2>&1 < /dev/null &
+}
+
+case "${1:-}" in
+  run) run "$2" ;;
+  status) status "$2" ;;
+  ps)
+    for f in $(find "$T" -name '*.dir' -mtime -7 2>/dev/null | sort); do
+      id=$(basename "$f" .dir)
+      printf '%s  %-11s %s  %s\n' "$id" "$(status "$id")" "$(date -r "$f" '+%d/%m %H:%M')" "$(name "$id")"
+    done ;;
+  stop)
+    touch "$T/$2.stopped"
+    pkill -f -- "claude -p .*$2" && echo arrêtée || echo "rien ne tournait"
+    claude-journal event "$2" arrêtée "Arrêtée à la demande de l'utilisateur." ;;
+  done) # the user has the result: note, runner files and name go
+    [ "$(status "$2")" = "en cours" ] && { echo "la tâche est encore en cours" >&2; exit 1; }
+    claude-journal done "$2"
+    rm -f "$T/$2".* "$HOME/.claude/notify/sessions/$2" ;;
+  watch)
+    while :; do
+      for f in "$T"/*.dir; do
+        [ -e "$f" ] || continue
+        id=$(basename "$f" .dir)
+        [ "$(status "$id")" = interrompue ] && relaunch "$id"
+      done
+      sleep 60
+    done ;;
+  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+esac

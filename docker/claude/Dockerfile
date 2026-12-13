@@ -13,7 +13,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 # Everything installed in the home is on the PATH, for docker exec too
 ENV PATH=/home/claude/.local/bin:/home/claude/.cargo/bin:/home/claude/.local/go/bin:/home/claude/go/bin:/home/claude/.foundry/bin:$PATH
-COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY entrypoint.sh claude-journal task-runner /usr/local/bin/
 COPY CLAUDE.md /usr/local/share/claude/CLAUDE.md
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["claude", "remote-control", "--name", "NAS"]
