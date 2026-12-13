@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Programmes du NAS</title>
+<title>Activité du NAS</title>
 <style>
   :root {
     --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
@@ -59,16 +59,33 @@
   dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
   dialog .cancel { color: var(--text); }
   dialog .confirm { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .steps { margin: 12px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); }
+  .steps li { margin: 2px 0; word-break: break-word; }
+  .steps li:last-child { color: var(--text); }
+  .steps b { font-weight: 600; color: var(--text); }
+  .prompt { margin-top: 12px; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .reply { margin: 8px 0 0; font-size: 14px; white-space: pre-wrap; word-break: break-word; }
+  .usage { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
+  .usage .grid { margin-top: 0; }
+  h2:first-of-type { margin-top: 0; }
+  button.quiet { color: var(--muted); }
+  button.quiet:hover { color: var(--text); border-color: var(--muted); }
+  .toast { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; font-size: 14px; }
   @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
 </style>
 </head>
 <body>
 <main>
   <header>
-    <h1>Programmes du NAS</h1>
+    <h1>Activité du NAS</h1>
     <span class="sub" id="summary">Chargement…</span>
   </header>
   <div class="notice" id="notice" role="status">Le NAS ne répond pas, nouvel essai dans quelques secondes.</div>
+  <div class="toast" id="toast" role="status"></div>
+  <h2>Claude sur le NAS</h2>
+  <section id="claude"></section>
+  <h2>Programmes (nas-run)</h2>
   <section id="running" aria-live="polite"></section>
   <section id="waiting"></section>
 </main>
@@ -167,10 +184,78 @@ function card(j) {
 }
 const openLogs = new Set();
 
+let claude = { conversations: [] }, claudeAt = Date.now();
+function ago(t) {
+  const s = Math.max(0, Date.now() / 1000 - t);
+  if (s < 60) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
+  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
+  return new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+}
+function conv(c) {
+  const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
+  const since = c.turnStarted ? claude.now - c.turnStarted : 0;
+  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" }, c.working ? "En cours" : "Terminé"),
+    ` · ${c.working ? `${c.stepCount} action${c.stepCount > 1 ? "s" : ""}` : ago(c.lastActivity)}`);
+  const top = el("div", { class: "top" },
+    el("div", {}, el("p", { class: "name" }, c.name), state),
+    c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
+  const box = el("article", { class: "job", "aria-label": c.name }, top);
+  if (c.prompt && !c.prompt.startsWith(c.name.replace(/…$/, ""))) box.append(el("div", { class: "prompt" }, c.prompt));
+  if (c.working && c.steps.length) {
+    box.append(el("ol", { class: "steps", start: String(c.stepCount - c.steps.length + 1) },
+      ...c.steps.map(s => el("li", {}, el("b", {}, s.tool), s.detail ? ` ${s.detail}` : ""))));
+  }
+  if (c.reply) {
+    const d = el("details", {}, el("summary", {}, c.working ? "Dernier message de Claude" : "Réponse de Claude"), el("p", { class: "reply" }, c.reply));
+    if (openLogs.has("c" + c.id)) d.open = true;
+    d.addEventListener("toggle", () => d.open ? openLogs.add("c" + c.id) : openLogs.delete("c" + c.id));
+    box.append(d);
+  }
+  box.append(el("div", { class: "meta" }, el("span", {}, "Dossier ", el("code", {}, c.folder || "~")),
+    c.started ? el("span", {}, `Commencée ${ago(c.started)}`) : null));
+  if (!c.working) {
+    const hide = el("button", { type: "button", class: "quiet" }, "Retirer de la page");
+    hide.addEventListener("click", () => setHidden(c, true));
+    box.append(el("div", { class: "actions" }, hide));
+  }
+  return box;
+}
+let undo = null;
+async function setHidden(c, hidden) {
+  await fetch(`/api/claude/${encodeURIComponent(c.id)}/${hidden ? "hide" : "show"}`,
+    { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  undo = hidden ? c : null;
+  const toast = document.getElementById("toast");
+  if (hidden) {
+    toast.replaceChildren(`${c.name} est retirée de la page. La conversation reste dans l'app et dans l'historique.`,
+      Object.assign(el("button", { type: "button", class: "quiet" }, "Annuler"), { onclick: () => setHidden(c, false) }));
+    toast.style.display = "flex";
+    clearTimeout(setHidden.t); setHidden.t = setTimeout(() => toast.style.display = "none", 8000);
+  } else toast.style.display = "none";
+  refresh();
+}
+function renderClaude() {
+  const root = document.getElementById("claude"), u = claude.usage, items = [];
+  if (u && claude.now - u.time < 30) {
+    const max = parseInt(u.memoryMax) || 0;
+    items.push(el("div", { class: "usage" }, el("div", { class: "grid" },
+      metric("Processeur (limite 2 CPU)", `${fr(u.cpus, 2)} CPU`, u.cpus / 2 * 100),
+      metric(`Mémoire${max ? ` (limite ${size(max / 1048576 + "m")})` : ""}`, size(u.memory / 1048576 + "m"), max ? u.memory / max * 100 : undefined),
+      metric("Processus", u.pids))));
+  }
+  const convs = claude.conversations;
+  if (!claude.available) items.push(el("div", { class: "empty" }, el("strong", {}, "Claude n'est pas installé sur le NAS")));
+  else if (!convs.length) items.push(el("div", { class: "empty" }, el("strong", {}, "Aucune conversation cette semaine"),
+    "Ouvre l'app Claude, onglet Code, environnement NAS."));
+  else items.push(...convs.map(conv));
+  root.replaceChildren(...items);
+}
+
 function render() {
   const running = data.jobs.filter(j => j.active), waiting = data.jobs.filter(j => !j.active);
   document.getElementById("summary").textContent =
-    running.length === 0 ? "Rien ne tourne" : running.length === 1 ? "1 programme en cours" : `${running.length} programmes en cours`;
+    summaryText(running.length);
   const r = document.getElementById("running"), w = document.getElementById("waiting");
   r.replaceChildren(...(running.length ? running.map(card) : [el("div", { class: "empty" },
     el("strong", {}, "Aucun programme en cours"),
@@ -178,11 +263,19 @@ function render() {
   w.replaceChildren(...(waiting.length ? [el("h2", {}, "Terminés, gardés sur le NAS"), ...waiting.map(card)] : []));
 }
 
+function summaryText(programs) {
+  const working = claude.conversations.filter(c => c.working).length, parts = [];
+  if (working) parts.push(working === 1 ? "Claude travaille" : `Claude travaille sur ${working} demandes`);
+  if (programs) parts.push(programs === 1 ? "1 programme en cours" : `${programs} programmes en cours`);
+  return parts.join(" · ") || "Rien ne tourne";
+}
 async function refresh() {
   try {
-    const res = await fetch("/api/jobs", { cache: "no-store" });
-    if (!res.ok) throw new Error(res.status);
+    const [res, cres] = await Promise.all([fetch("/api/jobs", { cache: "no-store" }), fetch("/api/claude", { cache: "no-store" })]);
+    if (!res.ok || !cres.ok) throw new Error(res.status);
     data = await res.json(); fetchedAt = Date.now();
+    claude = await cres.json(); claudeAt = fetchedAt;
+    renderClaude();
     document.getElementById("notice").style.display = "none";
     render();
   } catch {

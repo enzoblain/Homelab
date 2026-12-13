@@ -1,12 +1,19 @@
-# Claude Code with the tools its skills and hooks use. Claude Code itself is
-# installed at the first start into the persistent home, where it updates itself.
+# Claude Code with the same tools as on the Mac. System packages live in the
+# image; Claude Code and the language toolchains (Rust, Go, Foundry, uv,
+# Tectonic) are installed at the first start into the persistent home, where
+# they update themselves, like on the Mac.
 FROM node:24-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      bash ca-certificates curl git gh jq less openssh-client procps python3 python3-venv ripgrep unzip \
+      autoconf automake bash bat build-essential ca-certificates cmake curl fd-find file fzf gh git \
+      imagemagick iperf3 jq less libssl-dev lua5.4 neovim nmap openjdk-17-jdk-headless openssh-client \
+      pkg-config procps python3 python3-numpy python3-pip python3-venv ripgrep sqlite3 tree unzip wget \
+      xz-utils zip \
+ && ln -s /usr/bin/fdfind /usr/local/bin/fd && ln -s /usr/bin/batcat /usr/local/bin/bat \
  && rm -rf /var/lib/apt/lists/*
-# Claude Code is installed in the home: on the PATH for docker exec too
-ENV PATH=/home/claude/.local/bin:$PATH
+# Everything installed in the home is on the PATH, for docker exec too
+ENV PATH=/home/claude/.local/bin:/home/claude/.cargo/bin:/home/claude/.local/go/bin:/home/claude/go/bin:/home/claude/.foundry/bin:$PATH
 COPY entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY CLAUDE.md /usr/local/share/claude/CLAUDE.md
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD ["claude", "remote-control", "--name", "NAS"]

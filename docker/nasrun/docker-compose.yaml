@@ -1,6 +1,7 @@
 services:
   page:
-    # Status page of the nasrun jobs (programs launched from the Mac with the
+    # Status page of the NAS: what Claude Code on the NAS (stack claude) is
+    # doing, and the nasrun jobs (programs launched from the Mac with the
     # nas-run skill): what runs, for how long, CPU and memory, log, stop button.
     # The jobs and their supervisor live in ./bin and ./jobs, written by the
     # skill (not in this repository). The page has no Docker access: it reads
@@ -23,3 +24,10 @@ services:
       - ./app:/app:ro
       - ./jobs:/jobs:ro
       - ./requests:/requests
+      # Conversations removed from the page by the user (one empty file each)
+      - ./hidden:/hidden
+      # Claude on the NAS: transcripts, conversation names and usage only,
+      # never its login or settings
+      - ../claude/home/.claude/projects:/claude/projects:ro
+      - ../claude/home/.claude/notify/sessions:/claude/sessions:ro
+      - ../claude/home/.claude/status:/claude/status:ro
