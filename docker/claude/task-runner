@@ -6,11 +6,16 @@
 #
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
-#                             interrupted tasks (3 tries) and notifies
+#                             interrupted tasks (3 tries) and notifies; every
+#                             few seconds, stops the tasks whose stop button
+#                             was pressed on the status page (nasrun stack)
 #   task-runner ps | status <id> | stop <id> | done <id>
 T="$HOME/.claude/tasks"
+# Stop requests from the status page: one empty file per task id; the page
+# has no access to this container, so it drops them here
+STOP="$HOME/.claude/stop-requests"
 MAX_TRIES=3
-mkdir -p "$T"
+mkdir -p "$T" "$STOP"
 
 name() { cat "$HOME/.claude/notify/sessions/$1" 2>/dev/null || echo "Une tâche"; }
 notify() { # title message
@@ -40,6 +45,12 @@ run() {
   rm -f "$T/$id.pid"
 }
 
+stop() {
+  touch "$T/$1.stopped"; rm -f "$STOP/$1"
+  pkill -f -- "claude -p .*$1" && echo arrêtée || echo "rien ne tournait"
+  claude-journal event "$1" arrêtée "Arrêtée à la demande de l'utilisateur."
+}
+
 relaunch() {
   local id=$1 tries
   tries=$(( $(cat "$T/$id.tries" 2>/dev/null || echo 0) + 1 ))
@@ -64,22 +75,27 @@ case "${1:-}" in
       id=$(basename "$f" .dir)
       printf '%s  %-11s %s  %s\n' "$id" "$(status "$id")" "$(date -r "$f" '+%d/%m %H:%M')" "$(name "$id")"
     done ;;
-  stop)
-    touch "$T/$2.stopped"
-    pkill -f -- "claude -p .*$2" && echo arrêtée || echo "rien ne tournait"
-    claude-journal event "$2" arrêtée "Arrêtée à la demande de l'utilisateur." ;;
+  stop) stop "$2" ;;
   done) # the user has the result: note, runner files and name go
     [ "$(status "$2")" = "en cours" ] && { echo "la tâche est encore en cours" >&2; exit 1; }
     claude-journal done "$2"
     rm -f "$T/$2".* "$HOME/.claude/notify/sessions/$2" ;;
   watch)
+    n=0
     while :; do
-      for f in "$T"/*.dir; do
+      for f in "$STOP"/*; do
         [ -e "$f" ] || continue
-        id=$(basename "$f" .dir)
-        [ "$(status "$id")" = interrompue ] && relaunch "$id"
+        id=$(basename "$f")
+        if [ -f "$T/$id.dir" ]; then stop "$id" >/dev/null 2>&1; else rm -f "$f"; fi
       done
-      sleep 60
+      if [ $((n++ % 12)) = 0 ]; then
+        for f in "$T"/*.dir; do
+          [ -e "$f" ] || continue
+          id=$(basename "$f" .dir)
+          [ "$(status "$id")" = interrompue ] && relaunch "$id"
+        done
+      fi
+      sleep 5
     done ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

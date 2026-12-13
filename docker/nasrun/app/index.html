@@ -177,12 +177,19 @@ function ago(t) {
 function conv(c) {
   const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
   const since = c.turnStarted ? claude.now - c.turnStarted : 0;
-  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" }, c.working ? "En cours" : "Terminé"),
-    c.working ? null : ` · ${ago(c.lastActivity)}`);
+  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" },
+    c.working ? "En cours" : c.stopped ? "Arrêtée" : "Terminé"),
+    c.working ? null : ` · ${ago(c.lastActivity)}`, c.stopRequested ? " · arrêt en cours" : null);
   const top = el("div", { class: "top" },
     el("div", {}, el("p", { class: "name" }, c.name), state),
     c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
   const box = el("article", { class: "job", "aria-label": c.name }, top);
+  if (c.working && c.task) {
+    const stop = el("button", { type: "button" }, c.stopRequested ? "Arrêt demandé" : "Arrêter");
+    stop.disabled = c.stopRequested;
+    stop.addEventListener("click", () => askStop({ ...c, claude: true }));
+    box.append(el("div", { class: "actions" }, stop));
+  }
   if (!c.working) {
     const hide = el("button", { type: "button", class: "quiet" }, "Retirer de la page");
     hide.addEventListener("click", () => setHidden(c, true));
@@ -262,8 +269,9 @@ function tick() {
 const dialog = document.getElementById("confirm");
 function askStop(j) {
   pending = j;
-  document.getElementById("confirm-text").textContent =
-    `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
+  document.getElementById("confirm-text").textContent = j.claude
+    ? `Arrêter ${j.name} ? Claude s'arrête tout de suite, au milieu de la tâche. Ce qu'il a déjà fait reste, et tu pourras la reprendre depuis le Mac.`
+    : `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
   dialog.showModal();
   document.getElementById("confirm-cancel").focus();
 }
@@ -271,7 +279,7 @@ document.getElementById("confirm-cancel").addEventListener("click", () => dialog
 document.getElementById("confirm-ok").addEventListener("click", async () => {
   dialog.close();
   if (!pending) return;
-  await fetch(`/api/jobs/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  await fetch(`/api/${pending.claude ? "claude" : "jobs"}/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
   pending = null; refresh();
 });
 

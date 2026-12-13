@@ -6,7 +6,9 @@ job's supervisor picks it up within a few seconds.
 
 Also shows what Claude Code on the NAS (stack claude) is doing: its
 conversations are read from their transcripts, mounted read-only, and its
-usage from a file the claude container writes every few seconds.
+usage from a file the claude container writes every few seconds. A task sent
+from the Mac (nas-claude skill) can be stopped: the request is an empty file
+that task-runner, in the claude container, picks up within a few seconds.
 """
 import calendar
 import json
@@ -237,7 +239,10 @@ def conversation(path, names):
         elif r.get("type") == "user":
             ended = False  # a tool result: the turn goes on
     mtime = path.stat().st_mtime
-    working = not ended and time.time() - mtime < WORKING_IDLE
+    tasks = CLAUDE / "tasks"
+    task = (tasks / f"{sid}.dir").exists()
+    stopped = task and (tasks / f"{sid}.stopped").exists()
+    working = not ended and not stopped and time.time() - mtime < WORKING_IDLE
     return {
         "id": sid,
         "name": name or title or short(prompt_text(first), 60),
@@ -246,6 +251,9 @@ def conversation(path, names):
         "turnStarted": turn_start,
         "lastActivity": int(mtime),
         "working": working,
+        "task": task,
+        "stopped": stopped,
+        "stopRequested": working and (CLAUDE / "stop" / sid).exists(),
     }
 
 
@@ -303,6 +311,13 @@ class Handler(BaseHTTPRequestHandler):
         # Same-origin fetch only: a cross-site form cannot set this header
         if self.headers.get("X-Requested-With") != "nasrun":
             return self.send(403, {"error": "requête refusée"})
+        m = re.fullmatch(r"/api/claude/([^/]+)/stop", self.path)
+        if m:
+            # Only the tasks sent from the Mac: app conversations are stopped in the app
+            if not CONV_ID.match(m.group(1)) or not (CLAUDE / "tasks" / f"{m.group(1)}.dir").exists():
+                return self.send(404, {"error": "tâche introuvable"})
+            (CLAUDE / "stop" / m.group(1)).touch()
+            return self.send(202, {"ok": True})
         m = re.fullmatch(r"/api/claude/([^/]+)/(hide|show)", self.path)
         if m:
             if not CONV_ID.match(m.group(1)) or not any((CLAUDE / "projects").glob(f"*/{m.group(1)}.jsonl")):
