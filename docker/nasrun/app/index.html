@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Programmes du NAS</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f6f5e; --bar: #e9e9e4; --warn: #a15c07; --danger: #b3261e; --radius: 10px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #2f2f2c;
+      --accent: #6fbfa6; --bar: #2c2c29; --warn: #e0a04a; --danger: #f2867e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .notice { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+    color: var(--warn); margin-bottom: 16px; display: none; }
+  .empty { text-align: center; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); }
+  .empty strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 4px; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .job { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .name { font-size: 17px; font-weight: 600; margin: 0; }
+  .state { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .state b { color: var(--accent); font-weight: 600; }
+  .state b.off { color: var(--muted); }
+  .elapsed { font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 24px; margin-top: 16px; }
+  .metric .label { font-size: 12px; color: var(--muted); }
+  .metric .value { font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--bar); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
+  .bar span.high { background: var(--warn); }
+  .meta { margin-top: 14px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .command { flex-direction: column; gap: 2px; }
+  .command code { white-space: pre-wrap; word-break: break-word; max-height: 4.5em; overflow: auto; color: var(--text); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  pre { margin: 8px 0 0; padding: 12px; background: var(--bg); border-radius: 8px; max-height: 320px; overflow: auto;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--danger); }
+  button:hover { border-color: var(--danger); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { color: var(--muted); cursor: default; border-color: var(--line); }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 32px 0 12px; }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); max-width: 380px; padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog p { margin: 0 0 16px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .cancel { color: var(--text); }
+  dialog .confirm { background: var(--danger); color: #fff; border-color: var(--danger); }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Programmes du NAS</h1>
+    <span class="sub" id="summary">Chargement…</span>
+  </header>
+  <div class="notice" id="notice" role="status">Le NAS ne répond pas, nouvel essai dans quelques secondes.</div>
+  <section id="running" aria-live="polite"></section>
+  <section id="waiting"></section>
+</main>
+
+<dialog id="confirm">
+  <p id="confirm-text"></p>
+  <div class="row">
+    <button class="cancel" value="cancel" id="confirm-cancel">Continuer</button>
+    <button class="confirm" id="confirm-ok">Arrêter</button>
+  </div>
+</dialog>
+
+<script>
+const STATES = {
+  queued: "En attente", pull: "Téléchargement de l'image", build: "Construction de l'image",
+  setup: "Installation des dépendances", running: "En cours",
+  "réussi": "Terminé", "échec": "Échec", "délai dépassé": "Délai dépassé", "arrêté": "Arrêté",
+  "tué (mémoire ?)": "Manque de mémoire", interrompu: "Interrompu",
+};
+let data = { now: 0, jobs: [] }, fetchedAt = Date.now(), pending = null;
+
+function duration(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  if (h) return `${h} h ${String(m).padStart(2, "0")} min`;
+  if (m) return `${m} min ${String(r).padStart(2, "0")} s`;
+  return `${r} s`;
+}
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? e.className = v : e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+const fr = (n, d = 0) => n.toLocaleString("fr-FR", { maximumFractionDigits: d });
+// Docker sizes ("612.4MiB", "1.2GiB") and limits ("1g", "512m") in French units
+function size(text) {
+  const m = /^([\d.]+)\s*([kmgt]?)i?b?$/i.exec((text || "").trim());
+  if (!m) return text || "—";
+  const n = parseFloat(m[1]), u = m[2].toLowerCase();
+  return u === "g" ? `${fr(n, 1)} Go` : u === "t" ? `${fr(n, 1)} To` : u === "k" ? `${fr(n)} ko` : u === "m" ? `${fr(n)} Mo` : `${fr(n)} o`;
+}
+function percent(text) { const n = parseFloat(text); return isNaN(n) ? null : n; }
+function bar(p) {
+  const span = el("span"); span.style.width = `${Math.min(100, Math.max(0, p ?? 0))}%`;
+  if (p >= 85) span.classList.add("high");
+  return el("div", { class: "bar", role: "presentation" }, span);
+}
+function metric(label, value, p) {
+  return el("div", { class: "metric" }, el("div", { class: "label" }, label),
+    el("div", { class: "value" }, value), p === undefined ? null : bar(p));
+}
+
+function card(j) {
+  const live = j.active ? (Date.now() - fetchedAt) / 1000 : 0;
+  const state = el("div", { class: "state" }, el("b", { class: j.active ? "" : "off" }, STATES[j.status] || j.status));
+  if (j.tries > 1) state.append(` · relancé ${j.tries - 1} fois`);
+  if (j.stopRequested && j.active) state.append(" · arrêt en cours");
+  const top = el("div", { class: "top" },
+    el("div", {}, el("p", { class: "name" }, j.name), state),
+    el("div", { class: "elapsed", "data-elapsed": j.active ? j.elapsed : "", title: "Temps écoulé" }, duration(j.elapsed + live)));
+  const box = el("article", { class: "job", "aria-label": j.name }, top);
+
+  if (j.active) {
+    const cpuMax = parseFloat(j.cpus) || 1, s = j.stats;
+    const cpu = s ? percent(s.cpu) : null;
+    box.append(el("div", { class: "grid" },
+      metric(`Processeur (limite ${fr(cpuMax, 2)} CPU)`, s ? `${fr(cpu / 100, 2)} CPU` : "—", s ? cpu / cpuMax : 0),
+      metric(`Mémoire (limite ${size(j.memory)})`, s ? size(s.memory.split(" / ")[0]) : "—", s ? percent(s.memoryPercent) : 0),
+      metric("Processus", s ? s.pids : "—"),
+      j.timeout ? metric("Délai restant", duration(j.timeout - j.elapsed - live), (j.elapsed + live) / j.timeout * 100)
+                : metric("Délai", "aucun")));
+  }
+  const meta = el("div", { class: "meta" },
+    el("span", {}, "Image ", el("code", {}, j.image)),
+    el("span", {}, j.network ? "Réseau activé" : "Sans réseau"),
+    el("span", {}, j.output ? `Fichiers vers ${j.output}` : j.keep ? "Gardé sur le NAS" : "Rien n'est gardé à la fin"));
+  box.append(meta);
+  if (j.command) box.append(el("div", { class: "meta command" }, el("span", {}, "Commande"), el("code", {}, j.command)));
+
+  const log = el("details", {}, el("summary", {}, `Dernières lignes du log (${j.log.length})`),
+    el("pre", {}, j.log.join("\n") || "Rien pour l'instant."));
+  if (openLogs.has(j.id)) log.open = true;
+  log.addEventListener("toggle", () => log.open ? openLogs.add(j.id) : openLogs.delete(j.id));
+  box.append(log);
+
+  if (j.active) {
+    const stop = el("button", { type: "button" }, j.stopRequested ? "Arrêt demandé" : "Arrêter");
+    stop.disabled = j.stopRequested;
+    stop.addEventListener("click", () => askStop(j));
+    box.append(el("div", { class: "actions" }, stop, el("code", { class: "sub" }, j.id)));
+  } else {
+    box.append(el("div", { class: "actions" }, el("code", { class: "sub" }, j.id)));
+  }
+  return box;
+}
+const openLogs = new Set();
+
+function render() {
+  const running = data.jobs.filter(j => j.active), waiting = data.jobs.filter(j => !j.active);
+  document.getElementById("summary").textContent =
+    running.length === 0 ? "Rien ne tourne" : running.length === 1 ? "1 programme en cours" : `${running.length} programmes en cours`;
+  const r = document.getElementById("running"), w = document.getElementById("waiting");
+  r.replaceChildren(...(running.length ? running.map(card) : [el("div", { class: "empty" },
+    el("strong", {}, "Aucun programme en cours"),
+    "Lance-en un depuis Claude avec /nas-run, ou avec ", el("code", {}, "nasrun run --name Nom programme"), ".")]));
+  w.replaceChildren(...(waiting.length ? [el("h2", {}, "Terminés, gardés sur le NAS"), ...waiting.map(card)] : []));
+}
+
+async function refresh() {
+  try {
+    const res = await fetch("/api/jobs", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    data = await res.json(); fetchedAt = Date.now();
+    document.getElementById("notice").style.display = "none";
+    render();
+  } catch {
+    document.getElementById("notice").style.display = "block";
+  }
+}
+// Only the clocks tick between refreshes; the cards are rebuilt every 3 s
+function tick() {
+  const live = (Date.now() - fetchedAt) / 1000;
+  document.querySelectorAll("[data-elapsed]").forEach(e => {
+    if (e.dataset.elapsed !== "") e.textContent = duration(+e.dataset.elapsed + live);
+  });
+}
+
+const dialog = document.getElementById("confirm");
+function askStop(j) {
+  pending = j;
+  document.getElementById("confirm-text").textContent =
+    `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
+  dialog.showModal();
+  document.getElementById("confirm-cancel").focus();
+}
+document.getElementById("confirm-cancel").addEventListener("click", () => dialog.close());
+document.getElementById("confirm-ok").addEventListener("click", async () => {
+  dialog.close();
+  if (!pending) return;
+  await fetch(`/api/jobs/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  pending = null; refresh();
+});
+
+refresh(); setInterval(refresh, 3000); setInterval(tick, 1000);
+</script>
+</body>
+</html>

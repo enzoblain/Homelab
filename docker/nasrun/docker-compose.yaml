@@ -1,0 +1,25 @@
+services:
+  page:
+    # Status page of the nasrun jobs (programs launched from the Mac with the
+    # nas-run skill): what runs, for how long, CPU and memory, log, stop button.
+    # The jobs and their supervisor live in ./bin and ./jobs, written by the
+    # skill (not in this repository). The page has no Docker access: it reads
+    # the job folders and drops stop requests in ./requests.
+    image: python:3.12-slim
+    container_name: nasrun-page
+    restart: always
+    user: "${PUID}:${PGID}"
+    command: ["python", "/app/app.py"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    environment:
+      PORT: 8240
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:8240"
+    volumes:
+      - ./app:/app:ro
+      - ./jobs:/jobs:ro
+      - ./requests:/requests

@@ -111,6 +111,12 @@ endpoints:
     interval: 5m
     conditions: ["[STATUS] == 200"]
     alerts: [{type: custom}]
+  - name: nasrun
+    group: tools
+    url: http://127.0.0.1:8240/api/health
+    interval: 5m
+    conditions: ["[STATUS] == 200", "[BODY].ok == true"]
+    alerts: [{type: custom}]
   - name: Homepage
     group: tools
     url: http://127.0.0.1:3100/
