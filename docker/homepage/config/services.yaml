@@ -75,3 +75,8 @@
         description: Questions au coffre Obsidian
         icon: khoj.png
         siteMonitor: http://127.0.0.1:8230/api/health
+    - Programmes:
+        href: https://dxp2800gt.tail457da5.ts.net:8240
+        description: Programmes lancés avec nas-run
+        icon: mdi-console
+        siteMonitor: http://127.0.0.1:8240/api/health
