@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rapports du NAS</title>
+<style>
+  :root {
+    --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #2f6f5e; --bar: #e9e9e4; --warn: #a15c07; --danger: #b3261e; --radius: 10px;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161615; --card: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #2f2f2c;
+      --accent: #6fbfa6; --bar: #2c2c29; --warn: #e0a04a; --danger: #f2867e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  h1 { font-size: 22px; font-weight: 600; margin: 0; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .notice { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius);
+    color: var(--warn); margin-bottom: 16px; display: none; }
+  .empty { text-align: center; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); }
+  .empty strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 4px; }
+  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .job { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
+  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .name { font-size: 17px; font-weight: 600; margin: 0; }
+  .state { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .state b { color: var(--accent); font-weight: 600; }
+  .state b.off { color: var(--muted); }
+  .elapsed { font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 24px; margin-top: 16px; }
+  .metric .label { font-size: 12px; color: var(--muted); }
+  .metric .value { font-variant-numeric: tabular-nums; }
+  .bar { height: 6px; background: var(--bar); border-radius: 3px; margin-top: 6px; overflow: hidden; }
+  .bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
+  .bar span.high { background: var(--warn); }
+  .meta { margin-top: 14px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 16px; }
+  .command { flex-direction: column; gap: 2px; }
+  .command code { white-space: pre-wrap; word-break: break-word; max-height: 4.5em; overflow: auto; color: var(--text); }
+  details { margin-top: 12px; }
+  summary { cursor: pointer; font-size: 13px; color: var(--muted); }
+  pre { margin: 8px 0 0; padding: 12px; background: var(--bg); border-radius: 8px; max-height: 320px; overflow: auto;
+    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--danger); }
+  button:hover { border-color: var(--danger); }
+  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  button:disabled { color: var(--muted); cursor: default; border-color: var(--line); }
+  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+  h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 32px 0 12px; }
+  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); max-width: 380px; padding: 20px; }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog p { margin: 0 0 16px; }
+  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
+  dialog .cancel { color: var(--text); }
+  dialog .confirm { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .usage { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
+  .usage .grid { margin-top: 0; }
+  h2:first-of-type { margin-top: 0; }
+  button.quiet { color: var(--muted); }
+  button.quiet:hover { color: var(--text); border-color: var(--muted); }
+  .desc { margin: 8px 0 0; font-size: 14px; }
+  .state b.paused { color: var(--warn); }
+  .toast { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .tabs button { color: var(--text); }
+  .tabs button[aria-current="true"] { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .bar-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  select { font: inherit; font-size: 14px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--line);
+    background: var(--card); color: var(--text); }
+  .item { padding: 12px 0; border-top: 1px solid var(--line); }
+  .item:first-of-type { border-top: 0; padding-top: 4px; }
+  .item a { color: var(--accent); font-weight: 600; text-decoration: none; }
+  .item a:hover { text-decoration: underline; }
+  .item .title { font-weight: 600; }
+  .item .meta { margin-top: 2px; }
+  .item p { margin: 4px 0 0; font-size: 14px; }
+  .badge { display: inline-block; min-width: 2.2em; text-align: center; font-size: 12px; font-weight: 600;
+    border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; margin-right: 8px; color: var(--muted); }
+  .badge.top { color: var(--accent); border-color: var(--accent); }
+  .summary { margin: 0 0 12px; }
+  a.back { color: var(--muted); font-size: 13px; text-decoration: none; }
+  a.back:hover { color: var(--text); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Rapports</h1>
+    <a class="back" href="/">Activité du NAS</a>
+  </header>
+  <div class="notice" id="notice" role="status">Le NAS ne répond pas. Recharge la page dans quelques secondes.</div>
+  <nav class="tabs" id="tabs" aria-label="Tâches"></nav>
+  <section id="report" aria-live="polite"></section>
+</main>
+<script>
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === "class" ? e.className = v : e.setAttribute(k, v);
+  for (const k of kids) if (k != null && k !== "") e.append(k);
+  return e;
+}
+const longDate = d => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+let list = [];
+// #<task id> or #<task id>/<date>; the notification opens #<task id>
+function route() {
+  const [id, date] = decodeURIComponent(location.hash.slice(1)).split("/");
+  const r = list.find(x => x.id === id) || list[0];
+  return r ? { r, date: r.dates.includes(date) ? date : r.dates[0] } : null;
+}
+function safeUrl(u) { try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; } }
+function item(it) {
+  const url = it.url && safeUrl(it.url);
+  const badge = it.badge != null && it.badge !== "" ? el("span", { class: "badge" + (parseFloat(it.badge) >= 4 ? " top" : "") }, String(it.badge)) : null;
+  const head = url ? el("a", { href: url, target: "_blank", rel: "noopener noreferrer" }, it.title || url)
+                   : el("span", { class: "title" }, it.title || "");
+  return el("div", { class: "item" }, el("div", {}, badge, head),
+    it.meta ? el("div", { class: "meta" }, it.meta) : null,
+    it.text ? el("p", {}, it.text) : null);
+}
+async function show() {
+  const tabs = document.getElementById("tabs"), root = document.getElementById("report");
+  const cur = route();
+  if (!cur) {
+    tabs.replaceChildren();
+    root.replaceChildren(el("div", { class: "empty" }, el("strong", {}, "Aucun rapport pour l'instant"),
+      "Les tâches automatiques déposent ici leur résultat complet à chaque exécution."));
+    return;
+  }
+  tabs.replaceChildren(...list.map(r => {
+    const b = el("button", { type: "button", "aria-current": String(r.id === cur.r.id) }, r.name);
+    b.addEventListener("click", () => { location.hash = r.id; });
+    return b;
+  }));
+  const res = await fetch(`/api/reports/${encodeURIComponent(cur.r.id)}/${cur.date}`, { cache: "no-store" });
+  if (!res.ok) { root.replaceChildren(el("div", { class: "empty" }, el("strong", {}, "Ce rapport est illisible"))); return; }
+  const rep = await res.json();
+  const pick = el("select", { "aria-label": "Date du rapport" }, ...cur.r.dates.map(d => {
+    const o = el("option", { value: d }, longDate(d)); if (d === cur.date) o.selected = true; return o;
+  }));
+  pick.addEventListener("change", () => { location.hash = `${cur.r.id}/${pick.value}`; });
+  const parts = [el("div", { class: "bar-row" }, el("h2", { style: "margin:0" }, rep.title || cur.r.name), pick)];
+  const box = el("article", { class: "job" });
+  if (rep.summary) box.append(el("p", { class: "summary" }, rep.summary));
+  for (const s of rep.sections || []) {
+    if (s.title) box.append(el("h2", { style: "margin:16px 0 4px" }, s.title));
+    const items = s.items || [];
+    box.append(...(items.length ? items.map(item) : [el("p", { class: "sub" }, "Rien cette fois.")]));
+  }
+  parts.push(box);
+  root.replaceChildren(...parts);
+}
+async function load() {
+  try {
+    const res = await fetch("/api/reports", { cache: "no-store" });
+    if (!res.ok) throw new Error(res.status);
+    list = (await res.json()).reports;
+    document.getElementById("notice").style.display = "none";
+    show();
+  } catch { document.getElementById("notice").style.display = "block"; }
+}
+addEventListener("hashchange", show);
+load();
+</script>
+</body>
+</html>
