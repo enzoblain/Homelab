@@ -60,8 +60,10 @@ def session_of(pid):
 
 
 def processes():
-    """(pid, start) -> (session, CPU ticks, memory in bytes), for the processes of a conversation."""
-    found = {}
+    """(pid, start) -> (session, CPU ticks, memory in bytes), for the processes of a
+    conversation, and how many processes the container runs in all (zombies left
+    out, as for a conversation, so both counts are processes, not threads)."""
+    found, total = {}, 0
     for pid in os.listdir("/proc"):
         if not pid.isdigit():
             continue
@@ -73,19 +75,20 @@ def processes():
             statm = Path(f"/proc/{pid}/statm").read_text().split()
         except (OSError, ValueError, IndexError):
             continue
+        total += 1
         sid = session_of(pid)
         if sid:
             # Resident minus shared pages: close to what the process itself holds
             found[(pid, f[19])] = (sid, int(f[11]) + int(f[12]), max(0, int(statm[1]) - int(statm[2])) * PAGE)
-    return found
+    return found, total
 
 
 def main():
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    prev_cpu, prev, prev_up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
+    prev_cpu, (prev, _), prev_up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
     while True:
         time.sleep(INTERVAL)
-        now_cpu, procs, up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
+        now_cpu, (procs, total), up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
         # The real time between two samples (a bit more than INTERVAL): dividing
         # by INTERVAL alone showed more CPU than the limit (2.05 for 2)
         span = max(up - prev_up, 0.1)
@@ -106,7 +109,9 @@ def main():
             "cpus": round(cap((now_cpu - prev_cpu) / 1e6 / span), 2),
             "memory": field(CG / "memory.stat", "anon"),
             "memoryMax": read(CG / "memory.max"),
-            "pids": int(read(CG / "pids.current", "0") or 0),
+            # Processes, like each conversation's count (the cgroup's pids.current
+            # counts threads, which made the total look far above the cards)
+            "pids": total,
             "sessions": sessions,
         }
         tmp = OUT.with_suffix(".json.tmp")
