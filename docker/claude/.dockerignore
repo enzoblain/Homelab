@@ -2,3 +2,5 @@
 # home (login, toolchains, several GB) or the secrets
 home
 .env
+schedule/.state
+schedule/schedule.log

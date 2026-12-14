@@ -31,6 +31,26 @@ services:
       # The notification hook posts to ntfy over its network
       - ntfy
 
+  schedule:
+    # Scheduled Claude tasks: crond runs the scripts of ./schedule (see
+    # ./schedule/crontab), which hand a brief to task-runner in the claude
+    # container, like the nas-claude skill does from the Mac
+    image: docker:29-cli
+    container_name: claude_schedule
+    restart: always
+    network_mode: none
+    # crond ignores a crontab that root does not own: copy it in at start.
+    # A change to ./schedule/crontab needs `docker compose restart schedule`.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - cp /volume1/docker/claude/schedule/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
+    volumes:
+      # Docker socket: root on the host, needed for docker exec into claude
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /volume1/docker/claude/schedule:/volume1/docker/claude/schedule
+      - /etc/localtime:/etc/localtime:ro
+
 networks:
   ntfy:
     name: ntfy_default

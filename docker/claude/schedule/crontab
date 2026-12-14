@@ -1,0 +1,3 @@
+# Scheduled Claude tasks (NAS local time); each script logs to ../schedule.log
+# and decides itself whether its run is due, so a missed hour is caught up.
+0 * * * * /bin/sh /volume1/docker/claude/schedule/veille-hackathons.sh >> /volume1/docker/claude/schedule/schedule.log 2>&1
