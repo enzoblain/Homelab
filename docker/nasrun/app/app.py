@@ -6,7 +6,11 @@ job's supervisor picks it up within a few seconds.
 
 Also shows what Claude Code on the NAS (stack claude) is doing: its
 conversations are read from their transcripts, mounted read-only, and its
-usage from a file the claude container writes every few seconds.
+usage from a file the claude container writes every few seconds. A task sent
+from the Mac (nas-claude skill) can be stopped: the request is an empty file
+that task-runner, in the claude container, picks up within a few seconds.
+Such a task can also be paused (its background programs frozen, Claude's run
+ended) and resumed the same way: <id>.pause and <id>.resume files.
 """
 import calendar
 import json
@@ -201,6 +205,33 @@ def tail_records(path, size=1 << 20):
     return out
 
 
+TURNS = {}  # id -> (bytes read, start of the last prompt): long conversations
+
+
+def last_turn(path):
+    """Start of the last prompt, read incrementally: in a long conversation it
+    can be far before the tail that the page reads every few seconds."""
+    size = path.stat().st_size
+    offset, start = TURNS.get(path.stem, (0, None))
+    if size < offset:  # rewritten
+        offset, start = 0, None
+    with path.open("rb") as f:
+        f.seek(offset)
+        chunk = f.read(size - offset)
+    end = chunk.rfind(b"\n") + 1  # a line still being written waits
+    for line in chunk[:end].splitlines():
+        if b'"user"' not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        if prompt_text(rec):
+            start = stamp(rec.get("timestamp")) or start
+    TURNS[path.stem] = (offset + end, start)
+    return start
+
+
 def conversation(path, names):
     first = None
     with path.open("rb") as f:
@@ -237,15 +268,29 @@ def conversation(path, names):
         elif r.get("type") == "user":
             ended = False  # a tool result: the turn goes on
     mtime = path.stat().st_mtime
-    working = not ended and time.time() - mtime < WORKING_IDLE
+    tasks = CLAUDE / "tasks"
+    task = (tasks / f"{sid}.dir").exists()
+    stopped = task and (tasks / f"{sid}.stopped").exists()
+    paused = task and not stopped and (tasks / f"{sid}.paused").exists()
+    working = not ended and not stopped and not paused and time.time() - mtime < WORKING_IDLE
+    if working and turn_start is None:
+        turn_start = last_turn(path)
+    requests = CLAUDE / "stop"
     return {
         "id": sid,
         "name": name or title or short(prompt_text(first), 60),
         "folder": (first.get("cwd") or "").replace("/home/claude", "~"),
         "started": stamp(first.get("timestamp")),
         "turnStarted": turn_start,
+        "pausedSince": paused and int((tasks / f"{sid}.paused").stat().st_mtime),
         "lastActivity": int(mtime),
         "working": working,
+        "task": task,
+        "stopped": stopped,
+        "paused": paused,
+        "stopRequested": (working or paused) and (requests / sid).exists(),
+        "pauseRequested": working and (requests / f"{sid}.pause").exists(),
+        "resumeRequested": paused and (requests / f"{sid}.resume").exists(),
     }
 
 
@@ -264,7 +309,9 @@ def claude():
             continue
         if c and not (HIDDEN / c["id"]).exists():
             convs.append(c)
-    convs.sort(key=lambda c: (not c["working"], -c["lastActivity"]))
+    # Running and paused ones by start, so that their cards never swap under the mouse
+    convs.sort(key=lambda c: (not c["working"], not c["paused"],
+                              -(c["started"] or 0) if c["working"] or c["paused"] else -c["lastActivity"]))
     usage = None
     try:
         usage = json.loads(read(CLAUDE / "status" / "usage.json"))
@@ -303,6 +350,14 @@ class Handler(BaseHTTPRequestHandler):
         # Same-origin fetch only: a cross-site form cannot set this header
         if self.headers.get("X-Requested-With") != "nasrun":
             return self.send(403, {"error": "requête refusée"})
+        m = re.fullmatch(r"/api/claude/([^/]+)/(stop|pause|resume)", self.path)
+        if m:
+            # Only the tasks sent from the Mac: app conversations are stopped in the app
+            if not CONV_ID.match(m.group(1)) or not (CLAUDE / "tasks" / f"{m.group(1)}.dir").exists():
+                return self.send(404, {"error": "tâche introuvable"})
+            suffix = "" if m.group(2) == "stop" else f".{m.group(2)}"
+            (CLAUDE / "stop" / f"{m.group(1)}{suffix}").touch()
+            return self.send(202, {"ok": True})
         m = re.fullmatch(r"/api/claude/([^/]+)/(hide|show)", self.path)
         if m:
             if not CONV_ID.match(m.group(1)) or not any((CLAUDE / "projects").glob(f"*/{m.group(1)}.jsonl")):

@@ -32,7 +32,8 @@ RUNNER = HOME / ".claude" / "tasks"   # tasks sent from the Mac (nas-task)
 LINK = "Claude/Tâches"
 
 LABELS = {"en cours": "En cours", "attend": "Attend ta réponse", "terminée": "Terminée",
-          "interrompue": "Interrompue", "échec": "Échec", "arrêtée": "Arrêtée"}
+          "interrompue": "Interrompue", "échec": "Échec", "arrêtée": "Arrêtée",
+          "en pause": "En pause"}
 
 
 def now():
@@ -143,7 +144,8 @@ def board():
 
     out = ["# Claude sur le NAS", "",
            f"Mis à jour le {now()}. Une note par tâche dans [[{LINK}|Tâches]] ; activité en direct : https://dxp2800gt.tail457da5.ts.net:8240", ""]
-    groups = [("En cours", "en cours"), ("Attendent ta réponse", "attend"), ("Interrompues", "interrompue")]
+    groups = [("En cours", "en cours"), ("En pause", "en pause"), ("Attendent ta réponse", "attend"),
+              ("Interrompues", "interrompue")]
     for title, status in groups:
         items = [t for t in tasks if t["status"] == status and t.get("file")]
         if items:

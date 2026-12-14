@@ -6,11 +6,19 @@
 #
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
-#                             interrupted tasks (3 tries) and notifies
+#                             interrupted tasks (3 tries) and notifies; every
+#                             few seconds, acts on the stop, pause and resume
+#                             buttons pressed on the status page (nasrun stack)
+#   task-runner pause <id>    freezes every program of the task, then ends
+#                             Claude's run (.paused)
+#   task-runner resume <id>   wakes them up and resumes the conversation
 #   task-runner ps | status <id> | stop <id> | done <id>
 T="$HOME/.claude/tasks"
+# Requests from the status page: <id> (stop), <id>.pause, <id>.resume, empty
+# files; the page has no access to this container, so it drops them here
+STOP="$HOME/.claude/stop-requests"
 MAX_TRIES=3
-mkdir -p "$T"
+mkdir -p "$T" "$STOP"
 
 name() { cat "$HOME/.claude/notify/sessions/$1" 2>/dev/null || echo "Une tâche"; }
 notify() { # title message
@@ -21,15 +29,56 @@ notify() { # title message
 alive() { local p; p=$(cat "$T/$1.pid" 2>/dev/null) && [ -n "$p" ] && grep -qa -- "$1" "/proc/$p/cmdline" 2>/dev/null; }
 status() {
   if [ -f "$T/$1.stopped" ]; then echo arrêtée
+  elif [ -f "$T/$1.paused" ]; then echo "en pause"
   elif alive "$1"; then echo "en cours"
   elif [ -f "$T/$1.exit" ]; then [ "$(cat "$T/$1.exit")" = 0 ] && echo terminée || echo échec
   else echo interrompue; fi
+}
+
+# Processes of a task: Claude Code gives its session id to every command it
+# runs, also to those it detached (setsid, nohup) to outlive a tool call
+session_procs() {
+  local p
+  for p in /proc/[0-9]*; do
+    [ "${p#/proc/}" = $$ ] || [ "${p#/proc/}" = "$BASHPID" ] && continue
+    tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qxF "CLAUDE_CODE_SESSION_ID=$1" && echo "${p#/proc/}"
+  done
+}
+descendants() {
+  ps -eo pid=,ppid= | awk -v root="$1" '{p[$1] = $2} END {
+    for (x in p) { y = x; while ((y in p) && y != root && y > 1) y = p[y]; if (y == root && x != root) print x } }'
+}
+# Start time of a process, so that a reused pid is never woken up by mistake
+started() { awk '{sub(/^.*\) /, ""); print $20}' "/proc/$1/stat" 2>/dev/null; }
+cmdline() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | cut -c1-120; }
+
+# Distinct programs on one line, without the waits (sleep)
+list() { awk 'NF && $1 != "sleep" && !seen[$0]++' | head -8 | awk '{printf "%s%s", (NR > 1 ? " · " : ""), $0}'; }
+
+# Wakes up the programs frozen by pause. Prints what went on (tool: Claude's
+# own tool calls, bg: what it left running) and what a restart took away
+thaw() {
+  local f="$T/$1.paused" pid start kind cmd bg="" tool="" gone=""
+  [ -f "$f" ] || return 0
+  while read -r pid start kind cmd; do
+    [ "$pid" = since ] && continue
+    if [ "$(started "$pid")" = "$start" ]; then
+      kill -CONT "$pid" 2>/dev/null
+      if [ "$kind" = tool ]; then tool=1; else bg+="$cmd"$'\n'; fi
+    elif [ "$kind" = bg ]; then gone+="$cmd"$'\n'; fi
+  done < "$f"
+  rm -f "$f"
+  echo "tool=$tool"
+  echo "bg=$(list <<< "$bg")"
+  echo "gone=$(list <<< "$gone")"
 }
 
 run() {
   local id=$1 flag=--session-id
   [ -f "$T/$id.dir" ] || { echo "tâche inconnue: $id" >&2; return 1; }
   [ -f "$T/$id.brief" ] || cp "$T/$id.md" "$T/$id.brief"
+  # A paused task continued another way (nas-task continue): its programs go on
+  thaw "$id" >/dev/null
   # Once the conversation exists, every run continues it
   find "$HOME/.claude/projects" -name "$id.jsonl" 2>/dev/null | grep -q . && flag=--resume
   rm -f "$T/$id.exit" "$T/$id.stopped"
@@ -38,6 +87,67 @@ run() {
   claude -p $flag "$id" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
   echo $? > "$T/$id.exit"
   rm -f "$T/$id.pid"
+}
+
+stop() {
+  rm -f "$STOP/$1" "$STOP/$1.pause" "$STOP/$1.resume"
+  touch "$T/$1.stopped"
+  # A stop during a pause lets the frozen programs finish, as a stop does
+  thaw "$1" >/dev/null
+  pkill -f -- "claude -p .*$1" && echo arrêtée || echo "rien ne tournait"
+  claude-journal event "$1" arrêtée "Arrêtée à la demande de l'utilisateur."
+}
+
+# A clean pause: every program of the task is frozen (SIGSTOP: it keeps its
+# memory and goes on where it was), then Claude itself is ended at once
+# (SIGKILL, so that it cannot kill its frozen children on the way out; the
+# conversation is saved as it goes, as at a restart), and .paused keeps what
+# resume needs. A restart of the NAS during the pause loses the frozen
+# programs: resume tells Claude which ones to start again.
+pause() {
+  local id=$1 c p kids n kind
+  rm -f "$STOP/$id.pause"
+  [ "$(status "$id")" = "en cours" ] || { echo "la tâche ne tourne pas" >&2; return 1; }
+  c=$(pgrep -f -- "claude -p .*$id" | head -1)
+  # Under Claude: its tool calls (and what they started without detaching)
+  kids=" $( [ -n "$c" ] && descendants "$c" | tr '\n' ' ') "
+  { echo "since $(date +%s)"
+    for p in $(session_procs "$id"); do
+      [ "$p" = "$c" ] && continue
+      kill -STOP "$p" 2>/dev/null || continue
+      [[ "$kids" == *" $p "* && "$(cmdline "$p")" == *shell-snapshots* ]] && kind=tool || kind=bg
+      echo "$p $(started "$p") $kind $(cmdline "$p")"
+    done
+  } > "$T/$id.paused.tmp"
+  mv "$T/$id.paused.tmp" "$T/$id.paused"
+  [ -n "$c" ] && kill -KILL "$c" 2>/dev/null
+  n=$(awk '$3 == "bg"' "$T/$id.paused" | wc -l)
+  claude-journal event "$id" "en pause" "Mise en pause par l'utilisateur ($n processus en arrière-plan gelés)."
+  echo "en pause ($n processus gelés)"
+}
+
+resume() {
+  local id=$1 since tool bg gone msg
+  rm -f "$STOP/$id.resume"
+  [ -f "$T/$id.paused" ] || { echo "la tâche n'est pas en pause" >&2; return 1; }
+  since=$(awk '$1 == "since" {print $2}' "$T/$id.paused")
+  # Claude's run must be over before the next one starts
+  for _ in 1 2 3 4 5 6 7 8 9 10; do alive "$id" || break; sleep 1; done
+  local out; out=$(thaw "$id")
+  tool=$(sed -n 's/^tool=//p' <<< "$out"); bg=$(sed -n 's/^bg=//p' <<< "$out"); gone=$(sed -n 's/^gone=//p' <<< "$out")
+  msg="L'utilisateur a mis la tâche en pause le $(date -d "@${since:-0}" '+%d/%m à %H:%M') et la reprend maintenant. Ta réponse en cours a été coupée par la pause."
+  if [ -n "$tool" ]; then
+    msg+=" Ton dernier appel d'outil a été gelé puis a repris, mais sa sortie ne te parviendra pas : vérifie son effet (fichiers, processus) au lieu de le refaire en double."
+  else
+    msg+=" Si ton dernier appel d'outil n'a pas de résultat, refais-le."
+  fi
+  [ -n "$bg" ] && msg+=" Tous les programmes de la tâche ont été gelés pendant la pause et continuent maintenant là où ils en étaient : $bg."
+  [ -n "$gone" ] && msg+=" Ces programmes ont disparu pendant la pause (redémarrage du NAS) : relance-les s'ils servent encore : $gone."
+  msg+=" Reprends exactement où tu en étais : vérifie ce qui est déjà fait sans le refaire, termine la tâche, puis donne ton bilan."
+  printf '%s\n' "$msg" > "$T/$id.md"
+  rm -f "$T/$id.tries"
+  setsid "$0" run "$id" >/dev/null 2>&1 < /dev/null &
+  echo reprise
 }
 
 relaunch() {
@@ -64,22 +174,35 @@ case "${1:-}" in
       id=$(basename "$f" .dir)
       printf '%s  %-11s %s  %s\n' "$id" "$(status "$id")" "$(date -r "$f" '+%d/%m %H:%M')" "$(name "$id")"
     done ;;
-  stop)
-    touch "$T/$2.stopped"
-    pkill -f -- "claude -p .*$2" && echo arrêtée || echo "rien ne tournait"
-    claude-journal event "$2" arrêtée "Arrêtée à la demande de l'utilisateur." ;;
+  stop) stop "$2" ;;
+  pause) pause "$2" ;;
+  resume) resume "$2" ;;
   done) # the user has the result: note, runner files and name go
-    [ "$(status "$2")" = "en cours" ] && { echo "la tâche est encore en cours" >&2; exit 1; }
+    case "$(status "$2")" in "en cours"|"en pause") echo "la tâche est encore $(status "$2")" >&2; exit 1 ;; esac
     claude-journal done "$2"
     rm -f "$T/$2".* "$HOME/.claude/notify/sessions/$2" ;;
   watch)
+    n=0
     while :; do
-      for f in "$T"/*.dir; do
+      for f in "$STOP"/*; do
         [ -e "$f" ] || continue
-        id=$(basename "$f" .dir)
-        [ "$(status "$id")" = interrompue ] && relaunch "$id"
+        req=$(basename "$f"); id=${req%%.*}
+        if [ ! -f "$T/$id.dir" ]; then rm -f "$f"; continue; fi
+        case "${req#"$id"}" in
+          "") stop "$id" ;;
+          .pause) pause "$id" ;;
+          .resume) resume "$id" ;;
+          *) rm -f "$f" ;;
+        esac >/dev/null 2>&1
       done
-      sleep 60
+      if [ $((n++ % 12)) = 0 ]; then
+        for f in "$T"/*.dir; do
+          [ -e "$f" ] || continue
+          id=$(basename "$f" .dir)
+          [ "$(status "$id")" = interrompue ] && relaunch "$id"
+        done
+      fi
+      sleep 5
     done ;;
-  *) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

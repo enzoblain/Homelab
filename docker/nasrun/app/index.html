@@ -177,18 +177,38 @@ function ago(t) {
 function conv(c) {
   const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
   const since = c.turnStarted ? claude.now - c.turnStarted : 0;
-  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" }, c.working ? "En cours" : "Terminé"),
-    c.working ? null : ` · ${ago(c.lastActivity)}`);
+  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" },
+    c.working ? "En cours" : c.paused ? "En pause" : c.stopped ? "Arrêtée" : "Terminé"),
+    c.working ? null : c.paused ? ` · ${ago(c.pausedSince)}` : ` · ${ago(c.lastActivity)}`,
+    c.stopRequested ? " · arrêt en cours" : c.pauseRequested ? " · mise en pause…" : c.resumeRequested ? " · reprise…" : null);
   const top = el("div", { class: "top" },
     el("div", {}, el("p", { class: "name" }, c.name), state),
     c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
   const box = el("article", { class: "job", "aria-label": c.name }, top);
-  if (!c.working) {
+  if ((c.working || c.paused) && c.task) {
+    const busy = c.stopRequested || c.pauseRequested || c.resumeRequested;
+    const toggle = c.paused
+      ? el("button", { type: "button" },
+          c.resumeRequested ? "Reprise demandée" : "Reprendre")
+      : el("button", { type: "button" },
+          c.pauseRequested ? "Pause demandée" : "Mettre en pause");
+    toggle.disabled = busy;
+    toggle.addEventListener("click", () => claudeAction(c, c.paused ? "resume" : "pause"));
+    const stop = el("button", { type: "button" }, c.stopRequested ? "Arrêt demandé" : "Arrêter");
+    stop.disabled = busy;
+    stop.addEventListener("click", () => askStop({ ...c, claude: true }));
+    box.append(el("div", { class: "actions" }, toggle, stop));
+  }
+  if (!c.working && !c.paused) {
     const hide = el("button", { type: "button", class: "quiet" }, "Retirer de la page");
     hide.addEventListener("click", () => setHidden(c, true));
     box.append(el("div", { class: "actions" }, hide));
   }
   return box;
+}
+async function claudeAction(c, action) {
+  await fetch(`/api/claude/${encodeURIComponent(c.id)}/${action}`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  refresh();
 }
 let undo = null;
 async function setHidden(c, hidden) {
@@ -234,7 +254,9 @@ function render() {
 
 function summaryText(programs) {
   const working = claude.conversations.filter(c => c.working).length, parts = [];
+  const paused = claude.conversations.filter(c => c.paused).length;
   if (working) parts.push(working === 1 ? "Claude travaille" : `Claude travaille sur ${working} demandes`);
+  if (paused) parts.push(paused === 1 ? "1 tâche en pause" : `${paused} tâches en pause`);
   if (programs) parts.push(programs === 1 ? "1 programme en cours" : `${programs} programmes en cours`);
   return parts.join(" · ") || "Rien ne tourne";
 }
@@ -262,8 +284,9 @@ function tick() {
 const dialog = document.getElementById("confirm");
 function askStop(j) {
   pending = j;
-  document.getElementById("confirm-text").textContent =
-    `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
+  document.getElementById("confirm-text").textContent = j.claude
+    ? `Arrêter ${j.name} ? Claude s'arrête tout de suite, au milieu de la tâche. Ce qu'il a déjà fait reste, et tu pourras la reprendre depuis le Mac.`
+    : `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
   dialog.showModal();
   document.getElementById("confirm-cancel").focus();
 }
@@ -271,7 +294,7 @@ document.getElementById("confirm-cancel").addEventListener("click", () => dialog
 document.getElementById("confirm-ok").addEventListener("click", async () => {
   dialog.close();
   if (!pending) return;
-  await fetch(`/api/jobs/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  await fetch(`/api/${pending.claude ? "claude" : "jobs"}/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
   pending = null; refresh();
 });
 
