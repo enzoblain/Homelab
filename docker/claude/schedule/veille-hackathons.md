@@ -1,10 +1,12 @@
-Weekly hackathon watch. This is an automatic task started by the NAS scheduler: nobody reads anything before the end. Write everything (files, notification, report) in French.
+Weekly hackathon watch. This is an automatic task started by the NAS scheduler: nobody reads anything before the end. Write everything (files, report) in French.
 
-1. Run the `scout-watch` skill (Skill tool, skill "scout-watch") and follow it fully: it looks for upcoming hackathons that match the sponsors, themes and lessons of ~/Obsidian/Hackathons and updates ~/Obsidian/Hackathons/À venir.md. There is no browser here: use web search and web fetch. Ask no question: take the safest defaults.
+1. Run the `scout-watch` skill (Skill tool, skill "scout-watch") and follow it fully: it looks for upcoming hackathons that match the sponsors, themes and lessons of ~/Obsidian/Hackathons and updates ~/Obsidian/Hackathons/À venir.md. There is no browser here: use web search and web fetch. Ask no question: take the safest defaults. Do not send any ntfy message yourself: the end notification is sent automatically and opens the report below.
 
-2. Then send a summary to ntfy:
-   - read `NTFY_SERVER` and `NTFY_TOPIC` from ~/.claude/notify/config (never print them);
-   - plain text, 6 lines at most: one line per hackathon that is new or whose registration deadline falls in the next 14 days, as « Nom — date limite — pourquoi il te correspond en quelques mots »; if nothing is new, the single line « Rien de nouveau cette semaine. »;
-   - command: `set -a; . ~/.claude/notify/config; set +a; curl -s -m 15 -H "Title: Hackathons de la semaine" -H "Tags: trophy" --data-binary "$MESSAGE" "$NTFY_SERVER/$NTFY_TOPIC"` (if it fails, say so in the report).
+2. Write the full report for the « Rapports » page of the NAS to ~/.claude/reports/veille-hackathons/<today, YYYY-MM-DD>.json (write a .tmp file, check it with `jq .`, then rename it). The format:
 
-Do everything without asking any question. End with a report: the same summary, then done, for the user, defaults taken, not checked.
+   {"title": "Hackathons de la semaine", "time": <Unix time now>, "summary": "<one or two sentences: how many hackathons, what stands out this week>",
+    "sections": [{"title": "<section>", "items": [{"title": "<hackathon name>", "url": "<registration or event page>", "badge": "<score /5, e.g. 4>", "meta": "<deadline · format · prize · sponsors>", "text": "<why it fits or not, one or two sentences>"}]}]}
+
+   Sections, in this order, empty ones left out: « À ne pas rater » (new or registration deadline within 14 days, score 3 or more), « À venir » (the other hackathons of À venir.md with score 3 or more), « Moins intéressants » (score 2 or less), « À surveiller » (announced, no date yet; no badge). Each hackathon appears once, with its link. Sort by score, then deadline.
+
+Do everything without asking any question. End with a report: done, for the user, defaults taken, not checked.

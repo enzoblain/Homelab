@@ -4,7 +4,8 @@ services:
     # doing (stop, pause and resume buttons for the tasks sent from the Mac),
     # and the nasrun jobs (programs launched from the Mac with the nas-run
     # skill): what runs, for how long, CPU and memory, log, stop button; and
-    # the scheduled tasks of every stack, which can be paused.
+    # the scheduled tasks of every stack, which can be paused, and their
+    # reports (/rapports), opened from their ntfy notification.
     # The jobs and their supervisor live in ./bin and ./jobs, written by the
     # skill (not in this repository). The page has no Docker access: it reads
     # the job folders and drops stop requests in ./requests.
@@ -41,6 +42,8 @@ services:
       # within a few seconds
       - ../claude/home/.claude/tasks:/claude/tasks:ro
       - ../claude/home/.claude/stop-requests:/claude/stop
+      # Reports written by the tasks Claude does on a schedule (« Rapports »)
+      - ../claude/home/.claude/reports:/claude/reports:ro
       # Scheduled tasks of every stack (schedules.json, last run of each), and
       # the pauses set from the page (paused/<id>), read by the shared
       # launcher ./schedules/run before each run

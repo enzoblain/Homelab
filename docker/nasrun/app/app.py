@@ -16,6 +16,11 @@ Also lists the scheduled tasks of every stack (schedules.json): when they run,
 their next and last run, as written by the shared launcher schedules/run. A
 task is paused with an empty file paused/<id>, which the launcher reads before
 each run, and resumed by removing it.
+
+/rapports shows the reports the scheduled tasks write: one JSON file per run,
+<root>/<task id>/<YYYY-MM-DD>.json, in schedules/reports (scripts of the
+stacks) or claude/reports (tasks done by Claude on the NAS). Their ntfy
+notification stays short and opens this page.
 """
 import calendar
 import datetime
@@ -31,6 +36,7 @@ JOBS = Path(os.environ.get("JOBS_DIR", "/jobs"))
 REQUESTS = Path(os.environ.get("REQUESTS_DIR", "/requests"))
 PORT = int(os.environ.get("PORT", "8240"))
 INDEX = (Path(__file__).parent / "index.html").read_bytes()
+REPORTS_PAGE = (Path(__file__).parent / "reports.html").read_bytes()
 JOB_ID = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 ACTIVE = {"queued", "pull", "build", "setup", "running"}
 LOG_LINES = 40
@@ -41,6 +47,9 @@ RECENT_DAYS = 7      # conversations shown
 WORKING_IDLE = 900   # a turn with no write for this long is treated as stopped
 STEPS = 12
 SCHEDULES = Path(os.environ.get("SCHEDULES_DIR", "/schedules"))
+REPORT_ROOTS = [SCHEDULES / "reports", CLAUDE / "reports"]
+REPORT_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+REPORTS_KEPT = 30    # dates listed per task
 
 
 def read(path, default=""):
@@ -431,6 +440,45 @@ def schedules():
     return out
 
 
+def report_dirs():
+    """Task id -> folders holding its reports."""
+    found = {}
+    for root in REPORT_ROOTS:
+        if root.is_dir():
+            for d in root.iterdir():
+                if d.is_dir() and JOB_ID.match(d.name):
+                    found.setdefault(d.name, []).append(d)
+    return found
+
+
+def reports():
+    try:
+        names = {s["id"]: s.get("name", s["id"]) for s in json.loads(read(SCHEDULES / "schedules.json", "[]"))}
+    except (ValueError, KeyError, TypeError):
+        names = {}
+    out = []
+    for sid, dirs in report_dirs().items():
+        dates = sorted({f.stem for d in dirs for f in d.glob("*.json") if REPORT_DATE.match(f.stem)}, reverse=True)
+        if dates:
+            out.append({"id": sid, "name": names.get(sid, sid), "dates": dates[:REPORTS_KEPT]})
+    order = list(names)
+    out.sort(key=lambda r: order.index(r["id"]) if r["id"] in order else len(order))
+    return out
+
+
+def report(sid, date):
+    if not JOB_ID.match(sid) or not REPORT_DATE.match(date):
+        return None
+    for d in report_dirs().get(sid, []):
+        f = d / f"{date}.json"
+        if f.is_file():
+            try:
+                return json.loads(f.read_text())
+            except ValueError:
+                return None
+    return None
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "nasrun-page"
 
@@ -453,6 +501,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {"now": int(time.time()), "jobs": found, "totals": totals(found)})
         elif self.path == "/api/claude":
             self.send(200, {"now": int(time.time()), **claude()})
+        elif self.path in ("/rapports", "/rapports/"):
+            self.send(200, REPORTS_PAGE, "text/html")
+        elif self.path == "/api/reports":
+            self.send(200, {"reports": reports()})
+        elif re.fullmatch(r"/api/reports/[^/]+/[^/]+", self.path):
+            _, _, _, sid, date = self.path.split("/")
+            found = report(sid, date)
+            self.send(200 if found else 404, found or {"error": "rapport introuvable"})
         elif self.path == "/api/schedules":
             self.send(200, {"now": int(time.time()), "schedules": schedules()})
         elif self.path == "/api/health":
