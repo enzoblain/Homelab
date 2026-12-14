@@ -1,2 +1,4 @@
 ._*
 .env
+docker/claude/schedule/.state/
+docker/claude/schedule/schedule.log
