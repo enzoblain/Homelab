@@ -41,7 +41,7 @@ session_procs() {
   local p
   for p in /proc/[0-9]*; do
     [ "${p#/proc/}" = $$ ] || [ "${p#/proc/}" = "$BASHPID" ] && continue
-    tr '\0' '\n' < "$p/environ" 2>/dev/null | grep -qxF "CLAUDE_CODE_SESSION_ID=$1" && echo "${p#/proc/}"
+    tr '\0' '\n' 2>/dev/null < "$p/environ" | grep -qxF "CLAUDE_CODE_SESSION_ID=$1" && echo "${p#/proc/}"
   done
 }
 descendants() {
@@ -49,8 +49,8 @@ descendants() {
     for (x in p) { y = x; while ((y in p) && y != root && y > 1) y = p[y]; if (y == root && x != root) print x } }'
 }
 # Start time of a process, so that a reused pid is never woken up by mistake
-started() { awk '{sub(/^.*\) /, ""); print $20}' "/proc/$1/stat" 2>/dev/null; }
-cmdline() { tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null | cut -c1-120; }
+started() { awk '{sub(/^.*\) /, ""); print $20}' 2>/dev/null < "/proc/$1/stat"; }
+cmdline() { tr '\0' ' ' 2>/dev/null < "/proc/$1/cmdline" | cut -c1-120; }
 
 # Distinct programs on one line, without the waits (sleep)
 list() { awk 'NF && $1 != "sleep" && !seen[$0]++' | head -8 | awk '{printf "%s%s", (NR > 1 ? " · " : ""), $0}'; }
