@@ -122,6 +122,7 @@ function size(text) {
   const n = parseFloat(m[1]), u = m[2].toLowerCase();
   return u === "g" ? `${fr(n, 1)} Go` : u === "t" ? `${fr(n, 1)} To` : u === "k" ? `${fr(n)} ko` : u === "m" ? `${fr(n)} Mo` : `${fr(n)} o`;
 }
+function bytes(n) { return size(n / 1048576 + "m"); }
 function percent(text) { const n = parseFloat(text); return isNaN(n) ? null : n; }
 function bar(p) {
   const span = el("span"); span.style.width = `${Math.min(100, Math.max(0, p ?? 0))}%`;
@@ -144,11 +145,11 @@ function card(j) {
   const box = el("article", { class: "job", "aria-label": j.name }, top);
 
   if (j.active) {
-    const cpuMax = parseFloat(j.cpus) || 1, s = j.stats;
-    const cpu = s ? percent(s.cpu) : null;
+    // What this program uses; the limit that counts is the total, at the top
+    const s = j.stats, cpu = s ? percent(s.cpu) : null;
     box.append(el("div", { class: "grid" },
-      metric(`Processeur (limite ${fr(cpuMax, 2)} CPU)`, s ? `${fr(cpu / 100, 2)} CPU` : "—", s ? cpu / cpuMax : 0),
-      metric(`Mémoire (limite ${size(j.memory)})`, s ? size(s.memory.split(" / ")[0]) : "—", s ? percent(s.memoryPercent) : 0),
+      metric("Processeur", s ? `${fr(cpu / 100, 2)} CPU` : "—"),
+      metric("Mémoire", s ? size(s.memory.split(" / ")[0]) : "—"),
       metric("Processus", s ? s.pids : "—"),
       j.timeout ? metric("Délai restant", duration(j.timeout - j.elapsed - live), (j.elapsed + live) / j.timeout * 100)
                 : metric("Délai", "aucun")));
@@ -185,6 +186,11 @@ function conv(c) {
     el("div", {}, el("p", { class: "name" }, c.name), state),
     c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
   const box = el("article", { class: "job", "aria-label": c.name }, top);
+  // What this conversation's own processes use; the limit is the total, at the top
+  if (c.usage) box.append(el("div", { class: "grid" },
+    metric("Processeur", `${fr(c.usage.cpus, 2)} CPU`),
+    metric("Mémoire", bytes(c.usage.memory)),
+    metric("Processus", c.usage.pids)));
   if ((c.working || c.paused) && c.task) {
     const busy = c.stopRequested || c.pauseRequested || c.resumeRequested;
     const toggle = c.paused
@@ -229,8 +235,8 @@ function renderClaude() {
   if (u && claude.now - u.time < 30) {
     const max = parseInt(u.memoryMax) || 0;
     items.push(el("div", { class: "usage" }, el("div", { class: "grid" },
-      metric("Processeur (limite 2 CPU)", `${fr(u.cpus, 2)} CPU`, u.cpus / 2 * 100),
-      metric(`Mémoire${max ? ` (limite ${size(max / 1048576 + "m")})` : ""}`, size(u.memory / 1048576 + "m"), max ? u.memory / max * 100 : undefined),
+      metric("Processeur total (limite 2 CPU)", `${fr(u.cpus, 2)} CPU`, u.cpus / 2 * 100),
+      metric(`Mémoire totale${max ? ` (limite ${bytes(max)})` : ""}`, bytes(u.memory), max ? u.memory / max * 100 : undefined),
       metric("Processus", u.pids))));
   }
   const convs = claude.conversations;
@@ -246,7 +252,12 @@ function render() {
   document.getElementById("summary").textContent =
     summaryText(running.length);
   const r = document.getElementById("running"), w = document.getElementById("waiting");
-  r.replaceChildren(...(running.length ? running.map(card) : [el("div", { class: "empty" },
+  const t = data.totals, total = running.length && t ? [el("div", { class: "usage" }, el("div", { class: "grid" },
+    metric(`Processeur total (NAS : ${t.hostCpus} CPU)`, `${fr(t.cpus, 2)} CPU`, t.cpus / t.hostCpus * 100),
+    metric(`Mémoire totale${t.hostMemory ? ` (NAS : ${bytes(t.hostMemory)})` : ""}`, bytes(t.memory),
+      t.hostMemory ? t.memory / t.hostMemory * 100 : undefined),
+    metric("Processus", t.pids)))] : [];
+  r.replaceChildren(...total, ...(running.length ? running.map(card) : [el("div", { class: "empty" },
     el("strong", {}, "Aucun programme en cours"),
     "Lance-en un depuis Claude avec /nas-run, ou avec ", el("code", {}, "nasrun run --name Nom programme"), ".")]));
   w.replaceChildren(...(waiting.length ? [el("h2", {}, "Terminés, gardés sur le NAS"), ...waiting.map(card)] : []));

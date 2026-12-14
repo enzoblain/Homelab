@@ -138,6 +138,36 @@ def job(d):
     }
 
 
+SIZE = re.compile(r"^([\d.]+)\s*([kmgt]?)i?b?$", re.I)
+
+
+def size_bytes(text):
+    """Docker sizes ("612.4MiB", "1.2GiB") in bytes."""
+    m = SIZE.match((text or "").strip())
+    if not m:
+        return 0
+    return int(float(m.group(1)) * 1024 ** " kmgt".index((m.group(2) or " ").lower()))
+
+
+def host_memory():
+    for line in read(Path("/proc/meminfo")).splitlines():
+        if line.startswith("MemTotal:"):
+            return int(line.split()[1]) * 1024
+    return 0
+
+
+def totals(found):
+    """What all the running jobs use together, against what the NAS has."""
+    running = [j["stats"] for j in found if j["active"] and j["stats"]]
+    return {
+        "cpus": round(sum(float(s["cpu"].rstrip("%") or 0) for s in running) / 100, 2),
+        "memory": sum(size_bytes(s["memory"].split(" / ")[0]) for s in running),
+        "pids": sum(int(s["pids"] or 0) for s in running),
+        "hostCpus": os.cpu_count() or 0,
+        "hostMemory": host_memory(),
+    }
+
+
 def jobs():
     found = []
     for d in JOBS.iterdir() if JOBS.is_dir() else []:
@@ -317,6 +347,10 @@ def claude():
         usage = json.loads(read(CLAUDE / "status" / "usage.json"))
     except ValueError:
         pass
+    # Each running or paused conversation gets what its own processes use
+    sessions = (usage or {}).pop("sessions", {}) if usage and time.time() - usage.get("time", 0) < 30 else {}
+    for c in convs:
+        c["usage"] = sessions.get(c["id"]) if c["working"] or c["paused"] else None
     return {"available": True, "conversations": convs[:30], "usage": usage}
 
 
@@ -338,7 +372,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path in ("/", "/index.html"):
             self.send(200, INDEX, "text/html")
         elif self.path == "/api/jobs":
-            self.send(200, {"now": int(time.time()), "jobs": jobs()})
+            found = jobs()
+            self.send(200, {"now": int(time.time()), "jobs": found, "totals": totals(found)})
         elif self.path == "/api/claude":
             self.send(200, {"now": int(time.time()), **claude()})
         elif self.path == "/api/health":
