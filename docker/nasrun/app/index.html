@@ -64,6 +64,8 @@
   h2:first-of-type { margin-top: 0; }
   button.quiet { color: var(--muted); }
   button.quiet:hover { color: var(--text); border-color: var(--muted); }
+  .desc { margin: 8px 0 0; font-size: 14px; }
+  .state b.paused { color: var(--warn); }
   .toast { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
     background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; font-size: 14px; }
   @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
@@ -79,6 +81,8 @@
   <div class="toast" id="toast" role="status"></div>
   <h2>Claude sur le NAS</h2>
   <section id="claude"></section>
+  <h2>Tâches automatiques</h2>
+  <section id="schedules"></section>
   <h2>Programmes (nas-run)</h2>
   <section id="running" aria-live="polite"></section>
   <section id="waiting"></section>
@@ -247,6 +251,44 @@ function renderClaude() {
   root.replaceChildren(...items);
 }
 
+let sched = { schedules: [] };
+function when(t) {
+  const d = new Date(t * 1000), today = new Date(), tomorrow = new Date(Date.now() + 86400000);
+  const hm = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === today.toDateString()) return `aujourd'hui à ${hm}`;
+  if (d.toDateString() === tomorrow.toDateString()) return `demain à ${hm}`;
+  return `${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm}`;
+}
+function schedCard(t) {
+  const state = el("div", { class: "state" });
+  if (t.running) state.append(el("b", {}, "En cours"), ` · depuis ${duration(sched.now - t.running)}`);
+  else if (t.paused) state.append(el("b", { class: "paused" }, "En pause"), " · ne se lancera pas tant que tu ne la reprends pas");
+  else state.append(el("b", {}, "Active"), t.next ? ` · prochaine ${when(t.next)}` : null);
+  const box = el("article", { class: "job", "aria-label": t.name },
+    el("div", { class: "top" }, el("div", {}, el("p", { class: "name" }, t.name), state)),
+    el("p", { class: "desc" }, t.description));
+  const meta = el("div", { class: "meta" }, el("span", {}, t.when));
+  const l = t.last;
+  if (l) meta.append(el("span", {}, `Dernière : ${ago(l.end)}, `,
+    l.exit === 0 ? `réussie en ${duration(l.end - l.start)}` : `échec (code ${l.exit})`));
+  else meta.append(el("span", {}, "Pas encore lancée depuis son ajout à la page"));
+  box.append(meta);
+  const toggle = el("button", { type: "button", class: t.paused ? "" : "quiet" }, t.paused ? "Reprendre" : "Mettre en pause");
+  toggle.addEventListener("click", () => schedAction(t, t.paused ? "resume" : "pause"));
+  box.append(el("div", { class: "actions" }, toggle,
+    t.paused && t.pausedSince ? el("span", { class: "sub" }, `Mise en pause ${ago(t.pausedSince)}`) : null));
+  return box;
+}
+async function schedAction(t, action) {
+  await fetch(`/api/schedules/${encodeURIComponent(t.id)}/${action}`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
+  refresh();
+}
+function renderSchedules() {
+  const root = document.getElementById("schedules"), list = sched.schedules;
+  root.replaceChildren(...(list.length ? list.map(schedCard)
+    : [el("div", { class: "empty" }, el("strong", {}, "Aucune tâche automatique"), "Elles se déclarent dans nasrun/schedules/schedules.json.")]));
+}
+
 function render() {
   const running = data.jobs.filter(j => j.active), waiting = data.jobs.filter(j => !j.active);
   document.getElementById("summary").textContent =
@@ -269,15 +311,20 @@ function summaryText(programs) {
   if (working) parts.push(working === 1 ? "Claude travaille" : `Claude travaille sur ${working} demandes`);
   if (paused) parts.push(paused === 1 ? "1 tâche en pause" : `${paused} tâches en pause`);
   if (programs) parts.push(programs === 1 ? "1 programme en cours" : `${programs} programmes en cours`);
+  const off = sched.schedules.filter(t => t.paused).length;
+  if (off) parts.push(off === 1 ? "1 tâche automatique en pause" : `${off} tâches automatiques en pause`);
   return parts.join(" · ") || "Rien ne tourne";
 }
 async function refresh() {
   try {
-    const [res, cres] = await Promise.all([fetch("/api/jobs", { cache: "no-store" }), fetch("/api/claude", { cache: "no-store" })]);
-    if (!res.ok || !cres.ok) throw new Error(res.status);
+    const [res, cres, sres] = await Promise.all([fetch("/api/jobs", { cache: "no-store" }),
+      fetch("/api/claude", { cache: "no-store" }), fetch("/api/schedules", { cache: "no-store" })]);
+    if (!res.ok || !cres.ok || !sres.ok) throw new Error(res.status);
     data = await res.json(); fetchedAt = Date.now();
     claude = await cres.json(); claudeAt = fetchedAt;
+    sched = await sres.json();
     renderClaude();
+    renderSchedules();
     document.getElementById("notice").style.display = "none";
     render();
   } catch {

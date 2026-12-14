@@ -60,6 +60,8 @@ services:
       - apk add --no-cache -q curl && cp /volume1/docker/khoj/crontab /etc/crontabs/root && chmod 600 /etc/crontabs/root && exec crond -f -l 8
     volumes:
       - /volume1/docker/khoj:/volume1/docker/khoj
+      # Shared launcher of the scheduled tasks: pause from the status page, last run
+      - /volume1/docker/nasrun/schedules:/volume1/docker/nasrun/schedules
       # The vault as Syncthing keeps it on the NAS, read-only
       - /volume1/docker/syncthing/data/Obsidian:/vault:ro
       - /etc/localtime:/etc/localtime:ro

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "veille-hackathons",
+    "name": "Veille des hackathons",
+    "description": "Claude cherche les hackathons à venir qui te correspondent, met à jour Hackathons/À venir.md et t'envoie le résumé.",
+    "when": "Le lundi dès 7 h, rattrapée au retour du NAS s'il était éteint",
+    "cron": "0 7 * * 1",
+    "stack": "claude"
+  },
+  {
+    "id": "veille-digest",
+    "name": "Digest de veille",
+    "description": "Les nouveaux articles de Miniflux, résumés par Claude et envoyés sur ntfy.",
+    "when": "Chaque jour à 7 h 30",
+    "cron": "30 7 * * *",
+    "stack": "veille"
+  },
+  {
+    "id": "backup",
+    "name": "Sauvegarde",
+    "description": "Dumps des bases puis sauvegarde restic de /volume1/docker, du partage et des dumps.",
+    "when": "Chaque nuit à 3 h",
+    "cron": "0 3 * * *",
+    "stack": "backup"
+  },
+  {
+    "id": "auto-update",
+    "name": "Mises à jour des images",
+    "description": "Met à jour les images des stacks, vérifie qu'elles démarrent et revient en arrière sinon.",
+    "when": "Chaque nuit à 4 h",
+    "cron": "0 4 * * *",
+    "stack": "auto-update"
+  },
+  {
+    "id": "khoj-sync",
+    "name": "Synchro Khoj",
+    "description": "Envoie à Khoj les notes du coffre Obsidian modifiées depuis la dernière fois.",
+    "when": "Chaque heure, à la 5e minute",
+    "cron": "5 * * * *",
+    "stack": "khoj"
+  },
+  {
+    "id": "khoj-full",
+    "name": "Synchro Khoj complète",
+    "description": "Renvoie tout le coffre à Khoj et retire les notes supprimées.",
+    "when": "Chaque nuit à 2 h 40",
+    "cron": "40 2 * * *",
+    "stack": "khoj"
+  }
+]

@@ -49,6 +49,8 @@ services:
       # Docker socket: root on the host, needed for docker exec into claude
       - /var/run/docker.sock:/var/run/docker.sock
       - /volume1/docker/claude/schedule:/volume1/docker/claude/schedule
+      # Shared launcher of the scheduled tasks: pause from the status page, last run
+      - /volume1/docker/nasrun/schedules:/volume1/docker/nasrun/schedules
       - /etc/localtime:/etc/localtime:ro
 
 networks:

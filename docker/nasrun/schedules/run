@@ -1,0 +1,22 @@
+#!/bin/sh
+# Runs one scheduled task of the NAS: every crontab line is
+#   /bin/sh /volume1/docker/nasrun/schedules/run <id> <command...>
+# with <id> listed in schedules.json, shown on the status page (nasrun).
+# A task paused from the page (paused/<id>, an empty file) is skipped until it
+# is resumed. The page reads last/<id>.running while the task runs, then
+# last/<id>.json (start, end, exit code).
+# Exit code 200 means "not due this time", for scripts that check hourly
+# whether their run is due: nothing is recorded.
+D=/volume1/docker/nasrun/schedules
+id=$1; shift
+[ -e "$D/paused/$id" ] && exit 0
+mkdir -p "$D/last"
+start=$(date +%s)
+echo "$start" > "$D/last/$id.running"
+"$@"; code=$?
+if [ "$code" != 200 ]; then
+  printf '{"start": %s, "end": %s, "exit": %s}\n' "$start" "$(date +%s)" "$code" > "$D/last/$id.json.tmp"
+  mv "$D/last/$id.json.tmp" "$D/last/$id.json"
+fi
+rm -f "$D/last/$id.running"
+exit "$code"
