@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Usage of the claude container, read by the status page (nasrun stack).
+
+Every 5 seconds, writes ~/.claude/status/usage.json: the whole container
+(CPU and memory from its cgroup; memory is what the programs use, anon, not
+the file cache that the kernel gives back when needed) and each conversation
+apart, under "sessions". A process belongs to a conversation when it carries
+its CLAUDE_CODE_SESSION_ID (Claude Code gives it to every command it runs,
+detached ones too) or is the Claude process started for it (--resume or
+--session-id <id>). Started by entrypoint.sh.
+"""
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+OUT = Path.home() / ".claude" / "status" / "usage.json"
+CG = Path("/sys/fs/cgroup")
+INTERVAL = 5
+TICK = os.sysconf("SC_CLK_TCK")
+PAGE = os.sysconf("SC_PAGE_SIZE")
+UUID = re.compile(rb"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+ENV = b"CLAUDE_CODE_SESSION_ID="
+
+
+def read(path, default=""):
+    try:
+        return Path(path).read_text().strip()
+    except OSError:
+        return default
+
+
+def field(path, key):
+    for line in read(path).splitlines():
+        name, _, value = line.partition(" ")
+        if name == key:
+            return int(value)
+    return 0
+
+
+def cpu_limit():
+    """CPUs the container may use (cpu.max "200000 100000" is 2), None if unlimited."""
+    quota, _, period = read(CG / "cpu.max", "max").partition(" ")
+    return int(quota) / int(period) if quota.isdigit() and period.isdigit() else None
+
+
+def session_of(pid):
+    try:
+        for var in Path(f"/proc/{pid}/environ").read_bytes().split(b"\0"):
+            if var.startswith(ENV) and UUID.fullmatch(var[len(ENV):]):
+                return var[len(ENV):].decode()
+        args = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")
+    except OSError:
+        return None
+    for flag, value in zip(args, args[1:]):
+        if flag in (b"--resume", b"--session-id") and UUID.fullmatch(value):
+            return value.decode()
+    return None
+
+
+def processes():
+    """(pid, start) -> (session, CPU ticks, memory in bytes), for the processes of a conversation."""
+    found = {}
+    for pid in os.listdir("/proc"):
+        if not pid.isdigit():
+            continue
+        try:
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            f = stat[stat.rindex(")") + 2:].split()  # f[0] is field 3 (state)
+            if f[0] == "Z":
+                continue
+            statm = Path(f"/proc/{pid}/statm").read_text().split()
+        except (OSError, ValueError, IndexError):
+            continue
+        sid = session_of(pid)
+        if sid:
+            # Resident minus shared pages: close to what the process itself holds
+            found[(pid, f[19])] = (sid, int(f[11]) + int(f[12]), max(0, int(statm[1]) - int(statm[2])) * PAGE)
+    return found
+
+
+def main():
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    prev_cpu, prev, prev_up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
+    while True:
+        time.sleep(INTERVAL)
+        now_cpu, procs, up = field(CG / "cpu.stat", "usage_usec"), processes(), time.monotonic()
+        # The real time between two samples (a bit more than INTERVAL): dividing
+        # by INTERVAL alone showed more CPU than the limit (2.05 for 2)
+        span = max(up - prev_up, 0.1)
+        limit = cpu_limit()
+        cap = (lambda v: min(v, limit)) if limit else (lambda v: v)
+        sessions = {}
+        for key, (sid, ticks, mem) in procs.items():
+            s = sessions.setdefault(sid, {"cpus": 0.0, "memory": 0, "pids": 0})
+            # A process seen for the first time counts from this sample on
+            s["cpus"] += max(0, ticks - prev.get(key, (sid, ticks, 0))[1]) / TICK / span
+            s["memory"] += mem
+            s["pids"] += 1
+        for s in sessions.values():
+            s["cpus"] = round(cap(s["cpus"]), 2)
+        usage = {
+            "time": int(time.time()),
+            # The scheduler can let a few ms more through in a period: never above the limit
+            "cpus": round(cap((now_cpu - prev_cpu) / 1e6 / span), 2),
+            "memory": field(CG / "memory.stat", "anon"),
+            "memoryMax": read(CG / "memory.max"),
+            "pids": int(read(CG / "pids.current", "0") or 0),
+            "sessions": sessions,
+        }
+        tmp = OUT.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(usage))
+        tmp.replace(OUT)
+        prev_cpu, prev, prev_up = now_cpu, procs, up
+
+
+if __name__ == "__main__":
+    main()
