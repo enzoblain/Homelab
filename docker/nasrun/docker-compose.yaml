@@ -1,8 +1,9 @@
 services:
   page:
     # Status page of the NAS: what Claude Code on the NAS (stack claude) is
-    # doing, and the nasrun jobs (programs launched from the Mac with the
-    # nas-run skill): what runs, for how long, CPU and memory, log, stop button.
+    # doing (stop, pause and resume buttons for the tasks sent from the Mac),
+    # and the nasrun jobs (programs launched from the Mac with the nas-run
+    # skill): what runs, for how long, CPU and memory, log, stop button.
     # The jobs and their supervisor live in ./bin and ./jobs, written by the
     # skill (not in this repository). The page has no Docker access: it reads
     # the job folders and drops stop requests in ./requests.
@@ -31,3 +32,9 @@ services:
       - ../claude/home/.claude/projects:/claude/projects:ro
       - ../claude/home/.claude/notify/sessions:/claude/sessions:ro
       - ../claude/home/.claude/status:/claude/status:ro
+      # Tasks sent from the Mac (nas-claude skill): which conversations can be
+      # stopped or paused from the page, and the requests (<id>, <id>.pause,
+      # <id>.resume) that task-runner, in the claude container, picks up
+      # within a few seconds
+      - ../claude/home/.claude/tasks:/claude/tasks:ro
+      - ../claude/home/.claude/stop-requests:/claude/stop
