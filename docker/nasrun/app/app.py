@@ -11,8 +11,14 @@ from the Mac (nas-claude skill) can be stopped: the request is an empty file
 that task-runner, in the claude container, picks up within a few seconds.
 Such a task can also be paused (its background programs frozen, Claude's run
 ended) and resumed the same way: <id>.pause and <id>.resume files.
+
+Also lists the scheduled tasks of every stack (schedules.json): when they run,
+their next and last run, as written by the shared launcher schedules/run. A
+task is paused with an empty file paused/<id>, which the launcher reads before
+each run, and resumed by removing it.
 """
 import calendar
+import datetime
 import json
 import os
 import re
@@ -34,6 +40,7 @@ CONV_ID = re.compile(r"^[0-9a-f-]{36}$")
 RECENT_DAYS = 7      # conversations shown
 WORKING_IDLE = 900   # a turn with no write for this long is treated as stopped
 STEPS = 12
+SCHEDULES = Path(os.environ.get("SCHEDULES_DIR", "/schedules"))
 
 
 def read(path, default=""):
@@ -354,6 +361,76 @@ def claude():
     return {"available": True, "conversations": convs[:30], "usage": usage}
 
 
+def cron_values(field, lo, hi):
+    """Values of one cron field: *, n, a-b, lists and steps."""
+    out = set()
+    for part in field.split(","):
+        span, _, step = part.partition("/")
+        if span == "*":
+            a, b = lo, hi
+        elif "-" in span:
+            a, b = map(int, span.split("-"))
+        else:
+            a = int(span)
+            b = hi if step else a
+        out.update(range(a, b + 1, int(step or 1)))
+    return out
+
+
+def next_run(expr, now):
+    """Next time a 5-field cron expression fires after now (local time)."""
+    minute, hour, dom, month, dow = expr.split()
+    mins, hours = cron_values(minute, 0, 59), cron_values(hour, 0, 23)
+    days, months = cron_values(dom, 1, 31), cron_values(month, 1, 12)
+    weekdays = {d % 7 for d in cron_values(dow, 0, 7)}
+    t = now.replace(second=0, microsecond=0) + datetime.timedelta(minutes=1)
+    end = t + datetime.timedelta(days=400)
+    while t < end:
+        day_ok, wday_ok = t.day in days, (t.weekday() + 1) % 7 in weekdays
+        day = (day_ok or wday_ok) if dom != "*" and dow != "*" else (day_ok and wday_ok)
+        if t.month not in months or not day:
+            t = (t + datetime.timedelta(days=1)).replace(hour=0, minute=0)
+        elif t.hour not in hours:
+            t = (t + datetime.timedelta(hours=1)).replace(minute=0)
+        elif t.minute not in mins:
+            t += datetime.timedelta(minutes=1)
+        else:
+            return int(t.timestamp())
+    return None
+
+
+def schedules():
+    try:
+        listed = json.loads(read(SCHEDULES / "schedules.json", "[]"))
+    except ValueError:
+        return []
+    now, out = datetime.datetime.now(), []
+    for item in listed:
+        sid = item.get("id", "")
+        if not JOB_ID.match(sid):
+            continue
+        try:
+            last = json.loads(read(SCHEDULES / "last" / f"{sid}.json", "null"))
+        except ValueError:
+            last = None
+        running = read(SCHEDULES / "last" / f"{sid}.running").strip()
+        paused = SCHEDULES / "paused" / sid
+        try:
+            nxt = next_run(item.get("cron", ""), now)
+        except ValueError:
+            nxt = None
+        out.append({
+            "id": sid, "name": item.get("name", sid), "description": item.get("description", ""),
+            "when": item.get("when", ""), "stack": item.get("stack", ""),
+            "paused": paused.exists(),
+            "pausedSince": int(paused.stat().st_mtime) if paused.exists() else None,
+            "running": int(running) if running.isdigit() else None,
+            "last": last if isinstance(last, dict) else None,
+            "next": nxt,
+        })
+    return out
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "nasrun-page"
 
@@ -376,6 +453,8 @@ class Handler(BaseHTTPRequestHandler):
             self.send(200, {"now": int(time.time()), "jobs": found, "totals": totals(found)})
         elif self.path == "/api/claude":
             self.send(200, {"now": int(time.time()), **claude()})
+        elif self.path == "/api/schedules":
+            self.send(200, {"now": int(time.time()), "schedules": schedules()})
         elif self.path == "/api/health":
             self.send(200, {"ok": JOBS.is_dir()})
         else:
@@ -399,6 +478,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(404, {"error": "conversation introuvable"})
             mark = HIDDEN / m.group(1)
             if m.group(2) == "hide":
+                mark.touch()
+            elif mark.exists():
+                mark.unlink()
+            return self.send(200, {"ok": True})
+        m = re.fullmatch(r"/api/schedules/([^/]+)/(pause|resume)", self.path)
+        if m:
+            if not JOB_ID.match(m.group(1)) or m.group(1) not in {s["id"] for s in schedules()}:
+                return self.send(404, {"error": "tâche introuvable"})
+            mark = SCHEDULES / "paused" / m.group(1)
+            if m.group(2) == "pause":
                 mark.touch()
             elif mark.exists():
                 mark.unlink()

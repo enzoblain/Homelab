@@ -59,4 +59,6 @@ services:
     volumes:
       # Same path as on the host; digest.sh reads .env from here
       - /volume1/docker/veille:/volume1/docker/veille
+      # Shared launcher of the scheduled tasks: pause from the status page, last run
+      - /volume1/docker/nasrun/schedules:/volume1/docker/nasrun/schedules
       - /etc/localtime:/etc/localtime:ro

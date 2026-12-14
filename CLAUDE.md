@@ -31,7 +31,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `scrutiny` | 8210 | `scrutiny/{config,influxdb}`; disk SMART |
 | `beszel` | 8220 | `beszel/data`; NAS metrics and alerts |
 | `khoj` | 8230 | `khoj/db`; questions to the Obsidian vault |
-| `nasrun` | 8240 | `nasrun/{bin,jobs,requests,hidden}`, written by the `nas-run` skill; status page of Claude on the NAS and of the jobs |
+| `nasrun` | 8240 | `nasrun/{bin,jobs,requests,hidden}`, written by the `nas-run` skill; `nasrun/schedules`; status page of Claude on the NAS, of the jobs and of the scheduled tasks |
 | `claude` | none | `claude/home` (login, settings, skills, projects), `claude/schedule`; Claude Code driven from the Claude apps by Remote Control, and scheduled tasks |
 
 Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
@@ -81,3 +81,4 @@ Never commit or push to `main` (`pre-commit` and `pre-push` block it); `pre-comm
 
 - No commented-out services, `.bak` files or scratch scripts left on the NAS or here.
 - Update this file, `docs/agents/` and the README in the same PR when a stack, port, path or rule changes.
+- Every crontab line runs through `/volume1/docker/nasrun/schedules/run <id> <command>` and its `<id>` is listed in `docker/nasrun/schedules/schedules.json` (name, description, `when`, `cron` for the next run), so it shows on the status page and can be paused there. The container needs `/volume1/docker/nasrun/schedules` mounted at the same path.
