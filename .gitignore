@@ -2,3 +2,4 @@
 .env
 docker/claude/schedule/.state/
 docker/claude/schedule/schedule.log
+__pycache__/

@@ -11,6 +11,13 @@ from the Mac (nas-claude skill) can be stopped: the request is an empty file
 that task-runner, in the claude container, picks up within a few seconds.
 Such a task can also be paused (its background programs frozen, Claude's run
 ended) and resumed the same way: <id>.pause and <id>.resume files.
+Whether such a task still works is task-runner's call, not the end of the turn
+(Claude ends a turn at each wait for a background program or subagent): its
+run lives while tasks/<id>.pid is there without .exit, .stopped or .paused,
+and task-runner touches tasks/<id>.alive every minute while it does, so a
+restart of the claude container never leaves it « en cours » (this page cannot
+see the processes of that container). App conversations are over at the end
+of their turn.
 
 Also lists the scheduled tasks of every stack (schedules.json): when they run,
 their next and last run, as written by the shared launcher schedules/run. A
@@ -45,6 +52,7 @@ HIDDEN = Path(os.environ.get("HIDDEN_DIR", "/hidden"))  # conversations removed 
 CONV_ID = re.compile(r"^[0-9a-f-]{36}$")
 RECENT_DAYS = 7      # conversations shown
 WORKING_IDLE = 900   # a turn with no write for this long is treated as stopped
+ALIVE_LATE = 180     # task-runner heartbeat (every 60 s) older than this: run gone
 STEPS = 12
 SCHEDULES = Path(os.environ.get("SCHEDULES_DIR", "/schedules"))
 REPORT_ROOTS = [SCHEDULES / "reports", CLAUDE / "reports"]
@@ -278,6 +286,17 @@ def last_turn(path):
     return start
 
 
+def run_alive(tasks, sid, mtime):
+    """A task-runner run is under way (see the module docstring)."""
+    if not (tasks / f"{sid}.pid").exists() or (tasks / f"{sid}.exit").exists():
+        return False
+    try:
+        return time.time() - (tasks / f"{sid}.alive").stat().st_mtime < ALIVE_LATE
+    except OSError:
+        # Runner from before the heartbeat: the transcript must move
+        return time.time() - mtime < WORKING_IDLE
+
+
 def conversation(path, names):
     first = None
     with path.open("rb") as f:
@@ -318,7 +337,11 @@ def conversation(path, names):
     task = (tasks / f"{sid}.dir").exists()
     stopped = task and (tasks / f"{sid}.stopped").exists()
     paused = task and not stopped and (tasks / f"{sid}.paused").exists()
-    working = not ended and not stopped and not paused and time.time() - mtime < WORKING_IDLE
+    if task:
+        working = not stopped and not paused and run_alive(tasks, sid, mtime)
+    else:
+        working = not ended and time.time() - mtime < WORKING_IDLE
+    failed = task and not working and not stopped and not paused and read(tasks / f"{sid}.exit", "0") not in ("", "0")
     if working and turn_start is None:
         turn_start = last_turn(path)
     requests = CLAUDE / "stop"
@@ -334,6 +357,7 @@ def conversation(path, names):
         "task": task,
         "stopped": stopped,
         "paused": paused,
+        "failed": failed,
         "stopRequested": (working or paused) and (requests / sid).exists(),
         "pauseRequested": working and (requests / f"{sid}.pause").exists(),
         "resumeRequested": paused and (requests / f"{sid}.resume").exists(),
