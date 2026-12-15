@@ -155,21 +155,18 @@ run() {
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
   touch "$T/$id.alive"
   local start code; start=$(date +%s)
-  # Sonnet runs the task (launching, waiting, reading results) at medium
-  # effort; CLAUDE.md sends the hard reasoning to an Opus subagent at high
-  # effort. tasks/<id>.model and tasks/<id>.effort override them.
-  # Every call re-reads the session's fixed part: a detached task loads
-  # neither the claude.ai connectors (Gmail, Drive, Atlassian, Docs: ~5k
-  # tokens) nor the skills it cannot use alone (task-settings.json)
-  local model effort
-  model=$(cat "$T/$id.model" 2>/dev/null || echo "${TASK_MODEL:-sonnet}")
-  effort=$(cat "$T/$id.effort" 2>/dev/null || echo "${TASK_EFFORT:-medium}")
+  # Same model, effort, skills and connectors as Claude on the Mac (its
+  # defaults); tasks/<id>.model and tasks/<id>.effort override them
+  local fx=()
+  [ -f "$T/$id.model" ] && fx+=(--model "$(cat "$T/$id.model")")
+  [ -f "$T/$id.effort" ] && fx+=(--effort "$(cat "$T/$id.effort")")
   # A run that ends after wait-for is not the end: the runner waits for the
   # programs (the task stays « en cours ») and continues the conversation
   while :; do
-    ENABLE_CLAUDEAI_MCP_SERVERS=false claude -p $flag "$id" --model "$model" --effort "$effort" \
-      --settings /usr/local/share/claude/task-settings.json \
-      --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
+    # claude -p stops subagents still running 10 min after a turn ends,
+    # which ended a task in the middle of its work: wait for them as long
+    # as they run, like the app does
+    CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p $flag "$id" "${fx[@]}" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
     code=$?
     [ "$code" = 0 ] && [ -s "$T/$id.waitfor" ] || break
     wait_programs "$id" || break
