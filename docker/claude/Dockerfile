@@ -14,7 +14,7 @@ RUN apt-get update \
 # Everything installed in the home is on the PATH, for docker exec too
 ENV PATH=/home/claude/.local/bin:/home/claude/.cargo/bin:/home/claude/.local/go/bin:/home/claude/go/bin:/home/claude/.foundry/bin:$PATH
 COPY entrypoint.sh claude-journal claude-usage task-runner mem-guard /usr/local/bin/
-COPY CLAUDE.md task-settings.json /usr/local/share/claude/
+COPY CLAUDE.md calculs.md task-settings.json /usr/local/share/claude/
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # No session pre-created at start: each restart would add an empty
 # conversation in the apps; conversations start from the app only
