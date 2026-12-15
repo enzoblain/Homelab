@@ -29,6 +29,10 @@ services:
       # Summarize a conversation at half its context window instead of near
       # its end: every call re-reads the whole context
       CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50"
+      # Subagents run on Sonnet: they mostly launch simulations and read
+      # results, and they made about two thirds of a research task's usage.
+      # The main conversation keeps its own model
+      CLAUDE_CODE_SUBAGENT_MODEL: sonnet
     volumes:
       - ./home:/home/claude
       # Same path as on the Mac (~/Obsidian), so the skills work unchanged
