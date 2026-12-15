@@ -101,7 +101,10 @@ run() {
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
   touch "$T/$id.alive"
   local start code; start=$(date +%s)
-  claude -p $flag "$id" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
+  # Sonnet runs the task (launching, waiting, reading results); CLAUDE.md
+  # sends the hard reasoning to an Opus subagent. tasks/<id>.model overrides it
+  local model; model=$(cat "$T/$id.model" 2>/dev/null || echo "${TASK_MODEL:-sonnet}")
+  claude -p $flag "$id" --model "$model" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
   code=$?
   echo $code > "$T/$id.exit"
   rm -f "$T/$id.pid" "$T/$id.alive"

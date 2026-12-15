@@ -26,9 +26,12 @@ services:
       # or subagent that waits on a long computation does not pay a full
       # reload of its context when it wakes up
       ENABLE_PROMPT_CACHING_1H: "1"
-      # Summarize a conversation at half its context window instead of near
-      # its end: every call re-reads the whole context
-      CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50"
+      # Summarize a conversation at about 150k tokens (75 % of a 200k
+      # window) instead of near the end of the model's 1M window: every call
+      # re-reads the whole context. Also in home/.claude/settings.json "env",
+      # which applies them without a restart
+      CLAUDE_CODE_AUTO_COMPACT_WINDOW: "200000"
+      CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "75"
       # Subagents run on Sonnet: they mostly launch simulations and read
       # results, and they made about two thirds of a research task's usage.
       # The main conversation keeps its own model
