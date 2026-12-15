@@ -8,7 +8,7 @@ RUN apt-get update \
       autoconf automake bash bat build-essential ca-certificates cmake curl fd-find file fzf gh git \
       imagemagick iperf3 jq less libssl-dev lua5.4 neovim nmap openjdk-17-jdk-headless openssh-client \
       pkg-config procps python3 python3-numpy python3-pip python3-venv ripgrep sqlite3 tree unzip wget \
-      xz-utils zip \
+      uuid-runtime xz-utils zip \
  && ln -s /usr/bin/fdfind /usr/local/bin/fd && ln -s /usr/bin/batcat /usr/local/bin/bat \
  && rm -rf /var/lib/apt/lists/*
 # Everything installed in the home is on the PATH, for docker exec too

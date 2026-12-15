@@ -4,11 +4,25 @@
 # A task is ~/.claude/tasks/<id>.{md,dir} written by nas-task: the message to
 # send, and the working folder. Each run writes .pid while it lasts, then .exit.
 #
+# task-runner is the only judge of the end of these tasks. Claude ends a turn
+# each time it waits for a background program or subagent, then wakes up on its
+# notification: only the exit of `claude -p` is the real end. So the Stop hooks
+# ask it (claude-journal stop keeps « en cours » and notes a « Point d'étape »;
+# notify-done.sh of the notify skill stays quiet, see `announces`), and run
+# does, once claude -p has exited: the journal status (terminée, attend if the
+# report ends on a question, échec), the report and its « À toi », and the one
+# notification. The status page (nasrun stack) cannot see /proc here: it reads
+# .pid, .exit, .stopped, .paused and the heartbeat .alive, touched every minute
+# while the run lives, so a restart never leaves a task « en cours ».
+#
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
-#                             interrupted tasks (3 tries) and notifies; every
-#                             few seconds, acts on the stop, pause and resume
+#                             interrupted tasks (3 tries) and notifies, and
+#                             touches .alive of the running ones; every few
+#                             seconds, acts on the stop, pause and resume
 #                             buttons pressed on the status page (nasrun stack)
+#   task-runner announces     exit 0: this runner announces the end of its
+#                             tasks (the notify hook then leaves them alone)
 #   task-runner pause <id>    freezes every program of the task, then ends
 #                             Claude's run (.paused)
 #   task-runner resume <id>   wakes them up and resumes the conversation
@@ -21,11 +35,12 @@ MAX_TRIES=3
 mkdir -p "$T" "$STOP"
 
 name() { cat "$HOME/.claude/notify/sessions/$1" 2>/dev/null || echo "Une tâche"; }
-notify() { # title message
+notify() { # title message [page opened by a tap]
   local NTFY_TOPIC="" NTFY_SERVER=""
   . "$HOME/.claude/notify/config" 2>/dev/null
-  [ -n "$NTFY_TOPIC" ] && curl -s -m 10 -H "Title: $1" --data-binary "$2" "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null 2>&1
+  [ -n "$NTFY_TOPIC" ] && curl -s -m 10 -H "Title: $1" ${3:+-H "Click: $3"} --data-binary "$2" "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null 2>&1
 }
+human() { local s=$1; if [ "$s" -lt 60 ]; then echo "$s s"; elif [ "$s" -lt 3600 ]; then echo "$((s / 60)) min"; else echo "$((s / 3600)) h $(((s % 3600) / 60)) min"; fi; }
 alive() { local p; p=$(cat "$T/$1.pid" 2>/dev/null) && [ -n "$p" ] && grep -qa -- "$1" "/proc/$p/cmdline" 2>/dev/null; }
 status() {
   if [ -f "$T/$1.stopped" ]; then echo arrêtée
@@ -84,9 +99,33 @@ run() {
   rm -f "$T/$id.exit" "$T/$id.stopped"
   cd "$(cat "$T/$id.dir")" || return 1
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
+  touch "$T/$id.alive"
+  local start code; start=$(date +%s)
   claude -p $flag "$id" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
-  echo $? > "$T/$id.exit"
-  rm -f "$T/$id.pid"
+  code=$?
+  echo $code > "$T/$id.exit"
+  rm -f "$T/$id.pid" "$T/$id.alive"
+  finish "$id" "$code" $(( $(date +%s) - start ))
+}
+
+# The real end of a task: claude -p has exited. A stop or a pause ended it on
+# purpose and has already written the journal; otherwise the journal takes the
+# last reply as the report, and the user gets one notification. A task can set
+# its own message and the page a tap opens (a scheduled task points to its
+# report): ~/.claude/notify/sessions/<id>.msg and <id>.click
+finish() { # id exit-code seconds
+  local id=$1 st n s="$HOME/.claude/notify/sessions/$1" who msg click=""
+  [ -f "$T/$id.stopped" ] || [ -f "$T/$id.paused" ] && return 0
+  st=$(claude-journal finish "$id" "$2" "$3" 2>/dev/null) || st=$([ "$2" = 0 ] && echo terminée || echo échec)
+  n=$(name "$id"); who=$(. "$HOME/.claude/notify/config" 2>/dev/null; echo "${NOTIFY_WHO:-Claude}")
+  case "$st" in
+    attend) notify "$n attend ta réponse" "$who a des questions avant de continuer." ;;
+    échec) notify "$n n'a pas pu se terminer" "$who s'est arrêté sur une erreur (code $2) après $(human "$3"). Le journal est dans le coffre." ;;
+    *) msg="$who a terminé en $(human "$3")."
+       [ -s "$s.msg" ] && msg=$(cat "$s.msg")
+       click=$(cat "$s.click" 2>/dev/null)
+       notify "$n est terminé" "$msg" "$click" ;;
+  esac
 }
 
 stop() {
@@ -169,6 +208,7 @@ relaunch() {
 case "${1:-}" in
   run) run "$2" ;;
   status) status "$2" ;;
+  announces) exit 0 ;;
   ps)
     for f in $(find "$T" -name '*.dir' -mtime -7 2>/dev/null | sort); do
       id=$(basename "$f" .dir)
@@ -199,10 +239,14 @@ case "${1:-}" in
         for f in "$T"/*.dir; do
           [ -e "$f" ] || continue
           id=$(basename "$f" .dir)
-          [ "$(status "$id")" = interrompue ] && relaunch "$id"
+          case "$(status "$id")" in
+            # Heartbeat read by the status page, which cannot see /proc here
+            "en cours") touch "$T/$id.alive" ;;
+            interrompue) rm -f "$T/$id.alive"; relaunch "$id" ;;
+          esac
         done
       fi
       sleep 5
     done ;;
-  *) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

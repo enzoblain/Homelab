@@ -9,14 +9,24 @@ Claude on the Mac) can follow every task:
 
 Called by the hooks of Claude Code (`claude-journal prompt` on UserPromptSubmit,
 `claude-journal stop` on Stop, hook JSON on stdin), by the task runner
-(`claude-journal event <id> <status> <text>`), at start (`claude-journal
+(`claude-journal event <id> <status> <text>`, and `claude-journal finish <id>
+<exit code> <seconds>` once the run is over), at start (`claude-journal
 startup`, marks the tasks cut by the restart), and once the user has taken
 the result (`claude-journal done <id>`, deletes the note). The notes are generated: the
 state of each task lives in ~/.claude/journal/<id>.json.
+
+Who decides that a task is over: for an app conversation, the end of its turn
+(Stop hook). For a task sent to task-runner (~/.claude/tasks/<id>.dir), only
+task-runner: Claude ends a turn each time it waits for a background program or
+subagent, so while `task-runner status` says « en cours », the Stop hook keeps
+the task « en cours » and notes the reply as a « Point d'étape »; `finish`,
+called by task-runner when claude -p has exited, sets the final status
+(terminée, attend if the report ends on a question, échec) and « À toi ».
 """
 import fcntl
 import json
 import re
+import subprocess
 import sys
 import time
 from datetime import datetime
@@ -207,6 +217,57 @@ def last_reply(transcript):
     return text, start
 
 
+def runner_running(sid):
+    """True while task-runner runs this task: it alone decides its end."""
+    if not (RUNNER / f"{sid}.dir").exists():
+        return False
+    try:
+        out = subprocess.run(["task-runner", "status", sid], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        # No answer: the run's pid file says whether a run is under way
+        return (RUNNER / f"{sid}.pid").exists() and not (RUNNER / f"{sid}.exit").exists()
+    return out.strip() == "en cours"
+
+
+def transcript_of(sid):
+    return next((HOME / ".claude" / "projects").glob(f"*/{sid}.jsonl"), None)
+
+
+def waits(reply):
+    return reply.rstrip().rstrip("*").rstrip().endswith("?")
+
+
+def finish(sid, code, secs):
+    """task-runner: claude -p has exited, the task is over. Prints the status."""
+    t = load(sid)
+    path = transcript_of(sid)
+    reply = last_reply(path)[0] if path else ""
+    if path:
+        t["transcript"] = str(path).replace(str(HOME), "/volume1/docker/claude/home")
+    if code != 0:
+        t["status"] = "échec"
+        log = (RUNNER / f"{sid}.log")
+        tail = [l for l in (log.read_text(errors="replace").splitlines() if log.exists() else []) if l.strip()][-5:]
+        text = f"Claude s'est arrêté sur une erreur (code {code})."
+        if tail:
+            text += "\n\nFin du journal du run :\n\n```\n" + "\n".join(tail) + "\n```"
+        t["entries"].append({"time": now(), "kind": "Échec", "duration": duration(secs), "text": text})
+    else:
+        waiting = bool(reply) and waits(reply)
+        t["status"] = "attend" if waiting else "terminée"
+        t["todo"] = todo_of(reply)
+        kind = "Questions de Claude" if waiting else "Bilan"
+        last = t["entries"][-1] if t["entries"] else {}
+        if reply and last.get("kind") == "Point d'étape" and last.get("text") == reply:
+            # The last turn's reply, noted by the Stop hook: it was the report
+            last.update(kind=kind, duration=duration(secs))
+        else:
+            t["entries"].append({"time": now(), "kind": kind, "duration": duration(secs),
+                                 "text": reply or "Claude a terminé sans écrire de bilan."})
+    save(t)
+    print(t["status"])
+
+
 def main():
     STATE.mkdir(parents=True, exist_ok=True)
     with open(STATE / ".lock", "w") as lock:
@@ -236,7 +297,17 @@ def main():
                 secs = 0
                 if start:
                     secs = time.time() - datetime.fromisoformat(start.replace("Z", "+00:00")).timestamp()
-                waiting = reply.rstrip().rstrip("*").rstrip().endswith("?")
+                if runner_running(sid):
+                    # A detached task ends a turn at each wait for a background
+                    # program or subagent: task-runner announces its real end
+                    t["status"] = "en cours"
+                    last = t["entries"][-1] if t["entries"] else {}
+                    if last.get("kind") == "Point d'étape" and last.get("text") == reply:
+                        return
+                    t["entries"].append({"time": now(), "kind": "Point d'étape", "duration": duration(secs), "text": reply})
+                    save(t)
+                    return
+                waiting = waits(reply)
                 t["status"] = "attend" if waiting else "terminée"
                 t["todo"] = todo_of(reply)
                 t["entries"].append({"time": now(), "kind": "Questions de Claude" if waiting else "Réponse",
@@ -250,6 +321,8 @@ def main():
             t["entries"].append({"time": now(), "kind": "Relance" if sys.argv[3] == "en cours" else LABELS.get(sys.argv[3], sys.argv[3]),
                                  "text": sys.argv[4]})
             save(t)
+        elif cmd == "finish":  # runner: finish <id> <exit code> <seconds>
+            finish(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
         elif cmd == "startup":  # the container restarted: nothing can still be running
             for p in STATE.glob("*.json"):
                 t = json.loads(p.read_text())

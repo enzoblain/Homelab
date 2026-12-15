@@ -183,7 +183,7 @@ function conv(c) {
   const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
   const since = c.turnStarted ? claude.now - c.turnStarted : 0;
   const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" },
-    c.working ? "En cours" : c.paused ? "En pause" : c.stopped ? "Arrêtée" : "Terminé"),
+    c.working ? "En cours" : c.paused ? "En pause" : c.stopped ? "Arrêtée" : c.failed ? "Échec" : "Terminé"),
     c.working ? null : c.paused ? ` · ${ago(c.pausedSince)}` : ` · ${ago(c.lastActivity)}`,
     c.stopRequested ? " · arrêt en cours" : c.pauseRequested ? " · mise en pause…" : c.resumeRequested ? " · reprise…" : null);
   const top = el("div", { class: "top" },
