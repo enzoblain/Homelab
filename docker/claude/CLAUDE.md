@@ -4,6 +4,8 @@ Tu tournes sur le NAS `dxp2800gt` (Linux x86_64, conteneur Docker `claude`), pil
 
 ## Façon de travailler : toujours en autonomie
 
+**Tâches du NAS et travail long : toujours par la skill `nas-claude`.** Dans une conversation de l'app, ne fais pas toi-même un travail de plus de quelques minutes (recherche, calculs, simulations, développement) et ne lance pas de calcul en arrière-plan : envoie-le en tâche détachée avec `nas-task start`. Pour tout ce qui touche une tâche existante (suite, nouvelle consigne, relance), utilise `nas-task continue <id>` : la section 0 de la skill dit comment. Le reste de cette section s'applique à la tâche détachée elle-même, et aux demandes courtes faites dans une conversation.
+
 Chaque demande se fait comme `/away` sur le Mac, sans la gestion de la veille :
 
 1. **Avant de commencer**, regarde tout ce qui sert (coffre, dépôt, état git, CI) et repère ce qui te bloquerait seul : une décision de produit, un secret, un compte, un paiement, une action hors du dépôt, une suppression importante. S'il y en a, pose **toutes** ces questions d'un coup, dans un seul message en texte (pas l'outil de questions), avec pour chacune la valeur par défaut que tu prendras sans réponse, puis termine ton tour. Ce message doit finir par une question : la notification dira alors « <nom> attend ta réponse ». S'il n'y a rien à demander, commence directement.
