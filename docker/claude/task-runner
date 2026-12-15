@@ -26,6 +26,11 @@
 #   task-runner pause <id>    freezes every program of the task, then ends
 #                             Claude's run (.paused)
 #   task-runner resume <id>   wakes them up and resumes the conversation
+#   task-runner wait-for [--max 12h] <pid>...
+#                             from Claude's own Bash in a detached task: once
+#                             Claude's run ends, the runner waits for these
+#                             programs itself, then resumes the conversation.
+#                             No call is made, so nothing is paid, meanwhile
 #   task-runner ps | status <id> | stop <id> | done <id>
 T="$HOME/.claude/tasks"
 # Requests from the status page: <id> (stop), <id>.pause, <id>.resume, empty
@@ -88,6 +93,55 @@ thaw() {
   echo "gone=$(list <<< "$gone")"
 }
 
+# Programs Claude asked the runner to wait for (wait-for): "pid start command"
+# lines and an optional "max <seconds>" line. Returns 1 when a stop or a pause
+# ends the wait (the pause freezes them; resume wakes Claude up itself)
+wait_programs() {
+  local id=$1 f="$T/$1.waitfor" since max pid start cmd left done_list="" t
+  since=$(date +%s); max=$(awk '$1 == "max" {print $2}' "$f"); max=${max:-43200}
+  claude-journal event "$id" "en cours" "Attend la fin de ses programmes, sans faire travailler Claude." >/dev/null 2>&1
+  while :; do
+    [ -f "$T/$id.stopped" ] || [ -f "$T/$id.paused" ] && { rm -f "$f"; return 1; }
+    left=0
+    while read -r pid start cmd; do
+      [ "$pid" = max ] && continue
+      [ "$(started "$pid")" = "$start" ] && left=$((left + 1))
+    done < "$f"
+    t=$(( $(date +%s) - since ))
+    [ "$left" = 0 ] || [ "$t" -ge "$max" ] && break
+    sleep 5
+  done
+  done_list=$(awk '$1 != "max" {$1 = $2 = ""; sub(/^ +/, ""); print}' "$f" | list)
+  if [ "$left" = 0 ]; then
+    printf '%s\n' "Les programmes que tu attendais sont tous terminés, après $(human "$t") d'attente : $done_list. Leur code de sortie n'est pas connu : vérifie leurs journaux et leurs fichiers de sortie, puis continue la tâche." > "$T/$id.md"
+  else
+    printf '%s\n' "Délai d'attente atteint ($(human "$t")) : $left programme(s) tourne(nt) encore parmi : $done_list. Regarde où ils en sont, puis décide : attendre encore (task-runner wait-for), ou continuer sans eux." > "$T/$id.md"
+  fi
+  rm -f "$f"
+}
+
+wait_for() { # [--max 12h] pid...
+  local id=${CLAUDE_CODE_SESSION_ID:-} max="" p s n=0
+  [ -n "$id" ] && [ -f "$T/$id.dir" ] || { echo "wait-for ne sert que dans une tâche détachée (envoyée par nas-task)" >&2; return 1; }
+  if [ "${1:-}" = --max ]; then
+    case "$2" in
+      *h) max=$(( ${2%h} * 3600 )) ;; *m) max=$(( ${2%m} * 60 )) ;; *) max=$2 ;;
+    esac
+    shift 2
+  fi
+  [ $# -gt 0 ] || { echo "usage : task-runner wait-for [--max 12h] <pid>..." >&2; return 1; }
+  { [ -n "$max" ] && echo "max $max"
+    for p in "$@"; do
+      s=$(started "$p") || true
+      [ -n "$s" ] || { echo "pas de programme $p (déjà fini ?)" >&2; continue; }
+      echo "$p $s $(cmdline "$p")"; n=$((n + 1))
+    done
+  } > "$T/$id.waitfor.tmp"
+  [ "$n" -gt 0 ] || { rm -f "$T/$id.waitfor.tmp"; echo "aucun programme à attendre" >&2; return 1; }
+  mv "$T/$id.waitfor.tmp" "$T/$id.waitfor"
+  echo "$n programme(s) noté(s). Termine maintenant ton tour, sans sous-agent ni commande en arrière-plan de Claude encore actifs : je te réveille quand ils sont finis."
+}
+
 run() {
   local id=$1 flag=--session-id
   [ -f "$T/$id.dir" ] || { echo "tâche inconnue: $id" >&2; return 1; }
@@ -96,7 +150,7 @@ run() {
   thaw "$id" >/dev/null
   # Once the conversation exists, every run continues it
   find "$HOME/.claude/projects" -name "$id.jsonl" 2>/dev/null | grep -q . && flag=--resume
-  rm -f "$T/$id.exit" "$T/$id.stopped"
+  rm -f "$T/$id.exit" "$T/$id.stopped" "$T/$id.waitfor"
   cd "$(cat "$T/$id.dir")" || return 1
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
   touch "$T/$id.alive"
@@ -110,10 +164,17 @@ run() {
   local model effort
   model=$(cat "$T/$id.model" 2>/dev/null || echo "${TASK_MODEL:-sonnet}")
   effort=$(cat "$T/$id.effort" 2>/dev/null || echo "${TASK_EFFORT:-medium}")
-  ENABLE_CLAUDEAI_MCP_SERVERS=false claude -p $flag "$id" --model "$model" --effort "$effort" \
-    --settings /usr/local/share/claude/task-settings.json \
-    --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
-  code=$?
+  # A run that ends after wait-for is not the end: the runner waits for the
+  # programs (the task stays « en cours ») and continues the conversation
+  while :; do
+    ENABLE_CLAUDEAI_MCP_SERVERS=false claude -p $flag "$id" --model "$model" --effort "$effort" \
+      --settings /usr/local/share/claude/task-settings.json \
+      --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
+    code=$?
+    [ "$code" = 0 ] && [ -s "$T/$id.waitfor" ] || break
+    wait_programs "$id" || break
+    flag=--resume
+  done
   echo $code > "$T/$id.exit"
   rm -f "$T/$id.pid" "$T/$id.alive"
   finish "$id" "$code" $(( $(date +%s) - start ))
@@ -228,6 +289,7 @@ case "${1:-}" in
   stop) stop "$2" ;;
   pause) pause "$2" ;;
   resume) resume "$2" ;;
+  wait-for) shift; wait_for "$@" ;;
   done) # the user has the result: note, runner files and name go
     case "$(status "$2")" in "en cours"|"en pause") echo "la tâche est encore $(status "$2")" >&2; exit 1 ;; esac
     claude-journal done "$2"
@@ -259,5 +321,5 @@ case "${1:-}" in
       fi
       sleep 5
     done ;;
-  *) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
