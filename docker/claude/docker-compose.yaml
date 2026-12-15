@@ -22,6 +22,13 @@ services:
       GH_TOKEN: ${GH_TOKEN}
       GIT_NAME: ${GIT_NAME}
       GIT_EMAIL: ${GIT_EMAIL}
+      # Keep the prompt cache for 1 hour instead of 5 minutes, so a session
+      # or subagent that waits on a long computation does not pay a full
+      # reload of its context when it wakes up
+      ENABLE_PROMPT_CACHING_1H: "1"
+      # Summarize a conversation at half its context window instead of near
+      # its end: every call re-reads the whole context
+      CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: "50"
     volumes:
       - ./home:/home/claude
       # Same path as on the Mac (~/Obsidian), so the skills work unchanged
