@@ -15,6 +15,15 @@
 # .pid, .exit, .stopped, .paused and the heartbeat .alive, touched every minute
 # while the run lives, so a restart never leaves a task « en cours ».
 #
+# A chain is a task that goes on in new tasks, such as a long research doing
+# one iteration per task: nas-task start, run from a detached task, writes
+# .parent (the task that launched it) and .chain (the first task of the chain)
+# for the new one. A run that exits after launching its follow-up is not the
+# end: status « suite lancée », no notification, and the journal and the page
+# show the chain as one task, still « en cours ». Only the task that ends
+# without a follow-up notifies « <nom> est terminé ». A failure, a relaunch,
+# or a question from a task that launched nothing are notified as for any task.
+#
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
 #                             interrupted tasks (3 tries) and notifies, and
@@ -31,7 +40,9 @@
 #                             Claude's run ends, the runner waits for these
 #                             programs itself, then resumes the conversation.
 #                             No call is made, so nothing is paid, meanwhile
-#   task-runner ps | status <id> | stop <id> | done <id>
+#   task-runner ps | status <id> | stop <id>
+#   task-runner done <id>     the user has the result: notes and files of the
+#                             task go, of its whole chain for a chain
 T="$HOME/.claude/tasks"
 # Requests from the status page: <id> (stop), <id>.pause, <id>.resume, empty
 # files; the page has no access to this container, so it drops them here
@@ -46,12 +57,30 @@ notify() { # title message [page opened by a tap]
   [ -n "$NTFY_TOPIC" ] && curl -s -m 10 -H "Title: $1" ${3:+-H "Click: $3"} --data-binary "$2" "${NTFY_SERVER:-https://ntfy.sh}/$NTFY_TOPIC" >/dev/null 2>&1
 }
 human() { local s=$1; if [ "$s" -lt 60 ]; then echo "$s s"; elif [ "$s" -lt 3600 ]; then echo "$((s / 60)) min"; else echo "$((s / 3600)) h $(((s % 3600) / 60)) min"; fi; }
+# Chains: the first task's id, the tasks of a chain, and the follow-up a task
+# launched since a time (.dir is written once, when nas-task starts it)
+chain_of() { cat "$T/$1.chain" 2>/dev/null || echo "$1"; }
+chain_members() {
+  local f; echo "$1"
+  for f in "$T"/*.chain; do [ -e "$f" ] && [ "$(cat "$f")" = "$1" ] && basename "$f" .chain; done
+}
+next_of() { # id [since]
+  local f c
+  for f in "$T"/*.parent; do
+    [ -e "$f" ] && [ "$(cat "$f")" = "$1" ] || continue
+    c=$(basename "$f" .parent)
+    [ -f "$T/$c.dir" ] && [ "$(stat -c %Y "$T/$c.dir")" -ge "${2:-0}" ] && echo "$c"
+  done | tail -1
+}
 alive() { local p; p=$(cat "$T/$1.pid" 2>/dev/null) && [ -n "$p" ] && grep -qa -- "$1" "/proc/$p/cmdline" 2>/dev/null; }
 status() {
   if [ -f "$T/$1.stopped" ]; then echo arrêtée
   elif [ -f "$T/$1.paused" ]; then echo "en pause"
   elif alive "$1"; then echo "en cours"
-  elif [ -f "$T/$1.exit" ]; then [ "$(cat "$T/$1.exit")" = 0 ] && echo terminée || echo échec
+  elif [ -f "$T/$1.exit" ]; then
+    if [ "$(cat "$T/$1.exit")" != 0 ]; then echo échec
+    elif [ -n "$(next_of "$1")" ]; then echo "suite lancée"
+    else echo terminée; fi
   else echo interrompue; fi
 }
 
@@ -177,7 +206,7 @@ run() {
   done
   echo $code > "$T/$id.exit"
   rm -f "$T/$id.pid" "$T/$id.alive"
-  finish "$id" "$code" $(( $(date +%s) - start ))
+  finish "$id" "$code" $(( $(date +%s) - start )) "$(next_of "$id" "$start")"
 }
 
 # The real end of a task: claude -p has exited. A stop or a pause ended it on
@@ -185,15 +214,23 @@ run() {
 # last reply as the report, and the user gets one notification. A task can set
 # its own message and the page a tap opens (a scheduled task points to its
 # report): ~/.claude/notify/sessions/<id>.msg and <id>.click
-finish() { # id exit-code seconds
+# A run that exits well after launching the next task of its chain is a step:
+# the journal notes it (« suite »), nothing is notified
+finish() { # id exit-code seconds [follow-up id]
   local id=$1 st n s="$HOME/.claude/notify/sessions/$1" who msg click=""
   [ -f "$T/$id.stopped" ] || [ -f "$T/$id.paused" ] && return 0
-  st=$(claude-journal finish "$id" "$2" "$3" 2>/dev/null) || st=$([ "$2" = 0 ] && echo terminée || echo échec)
+  st=$(claude-journal finish "$id" "$2" "$3" ${4:+"$4"} 2>/dev/null) || st=$([ "$2" = 0 ] && echo terminée || echo échec)
+  [ "$2" = 0 ] && [ -n "${4:-}" ] && return 0
   n=$(name "$id"); who=$(. "$HOME/.claude/notify/config" 2>/dev/null; echo "${NOTIFY_WHO:-Claude}")
   case "$st" in
     attend) notify "$n attend ta réponse" "$who a des questions avant de continuer." ;;
     échec) notify "$n n'a pas pu se terminer" "$who s'est arrêté sur une erreur (code $2) après $(human "$3"). Le journal est dans le coffre." ;;
     *) msg="$who a terminé en $(human "$3")."
+       # The end of a chain: its whole length, from its first task
+       if [ -f "$T/$id.chain" ]; then
+         local key t0 k; key=$(cat "$T/$id.chain"); k=$(chain_members "$key" | wc -l)
+         t0=$(stat -c %Y "$T/$key.dir" 2>/dev/null) && msg="$who a terminé en $(human $(( $(date +%s) - t0 ))), en $k tâches enchaînées." || msg="$who a terminé ($k tâches enchaînées)."
+       fi
        [ -s "$s.msg" ] && msg=$(cat "$s.msg")
        click=$(cat "$s.click" 2>/dev/null)
        notify "$n est terminé" "$msg" "$click" ;;
@@ -284,16 +321,20 @@ case "${1:-}" in
   ps)
     for f in $(find "$T" -name '*.dir' -mtime -7 2>/dev/null | sort); do
       id=$(basename "$f" .dir)
-      printf '%s  %-11s %s  %s\n' "$id" "$(status "$id")" "$(date -r "$f" '+%d/%m %H:%M')" "$(name "$id")"
+      printf '%s  %-12s %s  %s\n' "$id" "$(status "$id")" "$(date -r "$f" '+%d/%m %H:%M')" "$(name "$id")"
     done ;;
   stop) stop "$2" ;;
   pause) pause "$2" ;;
   resume) resume "$2" ;;
   wait-for) shift; wait_for "$@" ;;
-  done) # the user has the result: note, runner files and name go
-    case "$(status "$2")" in "en cours"|"en pause") echo "la tâche est encore $(status "$2")" >&2; exit 1 ;; esac
+  done) # the user has the result: notes, runner files and names go, of the
+    # whole chain (the journal finds the members it knows itself)
+    ids=$(chain_members "$(chain_of "$2")")
+    for id in $ids; do
+      case "$(status "$id")" in "en cours"|"en pause") echo "la tâche $id est encore $(status "$id")" >&2; exit 1 ;; esac
+    done
     claude-journal done "$2"
-    rm -f "$T/$2".* "$HOME/.claude/notify/sessions/$2" ;;
+    for id in $ids; do rm -f "$T/$id".* "$HOME/.claude/notify/sessions/$id"; done ;;
   watch)
     n=0
     while :; do
@@ -321,5 +362,5 @@ case "${1:-}" in
       fi
       sleep 5
     done ;;
-  *) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac

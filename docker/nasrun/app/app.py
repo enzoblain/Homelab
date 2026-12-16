@@ -19,6 +19,12 @@ restart of the claude container never leaves it « en cours » (this page cannot
 see the processes of that container). App conversations are over at the end
 of their turn.
 
+A chain (tasks that each launch the next one, such as a long research doing
+one iteration per task; tasks/<id>.parent and .chain, written by nas-task) is
+one card: the state of its last task, which the buttons act on, « En cours »
+while it runs or has just been launched, its position in the chain, and the
+list of its tasks.
+
 Also lists the scheduled tasks of every stack (schedules.json): when they run,
 their next and last run, as written by the shared launcher schedules/run. A
 task is paused with an empty file paused/<id>, which the launcher reads before
@@ -364,6 +370,94 @@ def conversation(path, names):
     }
 
 
+def chain_links(tasks):
+    """Task id -> (chain id, parent id) for the tasks in a chain."""
+    links = {}
+    for f in tasks.glob("*.chain"):
+        sid = f.name[:-6]
+        if CONV_ID.match(sid):
+            links[sid] = (read(f), read(tasks / f"{sid}.parent"))
+    return links
+
+
+def launched(tasks, sid):
+    """A task in a chain with no conversation yet: just started by the
+    previous one, or interrupted before its first reply."""
+    if (tasks / f"{sid}.stopped").exists() or (tasks / f"{sid}.paused").exists():
+        return False
+    if (tasks / f"{sid}.exit").exists():
+        return False
+    try:
+        mtime = (tasks / f"{sid}.dir").stat().st_mtime
+    except OSError:
+        return False
+    if (tasks / f"{sid}.pid").exists():
+        return run_alive(tasks, sid, mtime)
+    return time.time() - mtime < ALIVE_LATE  # task-runner starts it at once
+
+
+def chains(convs, tasks):
+    """One card per chain: its last task, with the chain's position and list."""
+    links = chain_links(tasks)
+    if not links:
+        return convs
+    by_id = {c["id"]: c for c in convs}
+    parents = {p for _, p in links.values()}
+    members = {}
+    for sid, (key, _) in links.items():
+        members.setdefault(key, {key}).add(sid)
+
+    def depth(sid):
+        n, seen = 1, set()
+        while sid in links and sid not in seen:
+            seen.add(sid)
+            sid = links[sid][1]
+            n += 1
+        return n
+
+    out, used = [], set()
+    for key, ids in members.items():
+        order = sorted(ids, key=lambda i: (depth(i), (by_id.get(i) or {}).get("started") or 0))
+        used.update(ids)
+        shown = [by_id[i] for i in order if i in by_id]
+        current = order[-1]
+        if current in by_id:
+            card = dict(by_id[current])
+        elif launched(tasks, current) and shown:
+            # The next task starts: the chain still works, under its id
+            card = dict(shown[-1], id=current, working=True, stopped=False, paused=False, failed=False,
+                        turnStarted=None, usage=None, stopRequested=False, pauseRequested=False, resumeRequested=False)
+        elif shown:
+            card = dict(shown[-1])
+        else:
+            continue
+        card["started"] = min((c["started"] for c in shown if c["started"]), default=card["started"])
+        card["chain"] = {
+            "position": len(order),
+            "tasks": [{"id": i, "position": n + 1, "started": (by_id.get(i) or {}).get("started"),
+                       "lastActivity": (by_id.get(i) or {}).get("lastActivity"),
+                       "status": status_of(by_id.get(i), tasks, i, parents)} for n, i in enumerate(order)],
+        }
+        out.append(card)
+    return [c for c in convs if c["id"] not in used] + out
+
+
+def status_of(c, tasks, sid, parents):
+    """Short state of one task of a chain, for its list."""
+    if c and c["working"]:
+        return "en cours"
+    if c and c["paused"]:
+        return "en pause"
+    if (tasks / f"{sid}.stopped").exists():
+        return "arrêtée"
+    code = read(tasks / f"{sid}.exit", None)
+    if code is None:
+        return "démarre" if launched(tasks, sid) else "interrompue"
+    if code != "0":
+        return "échec"
+    return "suite lancée" if sid in parents else "terminée"
+
+
 def claude():
     projects, names = CLAUDE / "projects", CLAUDE / "sessions"
     if not projects.is_dir():
@@ -377,8 +471,9 @@ def claude():
             c = conversation(path, names)
         except OSError:
             continue
-        if c and not (HIDDEN / c["id"]).exists():
+        if c:
             convs.append(c)
+    convs = [c for c in chains(convs, CLAUDE / "tasks") if not (HIDDEN / c["id"]).exists()]
     # Running and paused ones by start, so that their cards never swap under the mouse
     convs.sort(key=lambda c: (not c["working"], not c["paused"],
                               -(c["started"] or 0) if c["working"] or c["paused"] else -c["lastActivity"]))

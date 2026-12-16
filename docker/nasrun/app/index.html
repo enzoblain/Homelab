@@ -66,6 +66,7 @@
   button.quiet:hover { color: var(--text); border-color: var(--muted); }
   .desc { margin: 8px 0 0; font-size: 14px; }
   .state b.paused { color: var(--warn); }
+  .chain { margin: 8px 0 0; padding-left: 20px; font-size: 13px; color: var(--muted); max-height: 200px; overflow: auto; }
   .toast { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
     background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; font-size: 14px; }
   @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
@@ -179,11 +180,23 @@ function ago(t) {
   if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
   return new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
 }
+// A chain's task list stays open across refreshes (key: its first task)
+const openChains = new Set();
+function chainList(c) {
+  const key = c.chain.tasks[0].id, n = c.chain.tasks.length;
+  const items = c.chain.tasks.slice().reverse().map(t => el("li", {},
+    `Tâche ${t.position} · ${t.status}`, t.started ? ` · lancée ${ago(t.started)}` : null));
+  const d = el("details", {}, el("summary", {}, `Voir les ${n} tâches de la chaîne`), el("ul", { class: "chain" }, ...items));
+  d.open = openChains.has(key);
+  d.addEventListener("toggle", () => d.open ? openChains.add(key) : openChains.delete(key));
+  return d;
+}
 function conv(c) {
   const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
   const since = c.turnStarted ? claude.now - c.turnStarted : 0;
   const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" },
     c.working ? "En cours" : c.paused ? "En pause" : c.stopped ? "Arrêtée" : c.failed ? "Échec" : "Terminé"),
+    c.chain ? ` · tâche ${c.chain.position} de la chaîne` : null,
     c.working ? null : c.paused ? ` · ${ago(c.pausedSince)}` : ` · ${ago(c.lastActivity)}`,
     c.stopRequested ? " · arrêt en cours" : c.pauseRequested ? " · mise en pause…" : c.resumeRequested ? " · reprise…" : null);
   const top = el("div", { class: "top" },
@@ -195,6 +208,7 @@ function conv(c) {
     metric("Processeur", `${fr(c.usage.cpus, 2)} CPU`),
     metric("Mémoire", bytes(c.usage.memory)),
     metric("Processus", c.usage.pids)));
+  if (c.chain) box.append(chainList(c));
   if ((c.working || c.paused) && c.task) {
     const busy = c.stopRequested || c.pauseRequested || c.resumeRequested;
     const toggle = c.paused
