@@ -155,14 +155,17 @@ run() {
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
   touch "$T/$id.alive"
   local start code; start=$(date +%s)
-  # Same model, effort, skills and connectors as Claude on the Mac (its
-  # defaults); tasks/<id>.model and tasks/<id>.effort override them
-  local fx=()
-  [ -f "$T/$id.model" ] && fx+=(--model "$(cat "$T/$id.model")")
-  [ -f "$T/$id.effort" ] && fx+=(--effort "$(cat "$T/$id.effort")")
   # A run that ends after wait-for is not the end: the runner waits for the
   # programs (the task stays « en cours ») and continues the conversation
+  local fx
   while :; do
+    # Same model, effort, skills and connectors as Claude on the Mac (its
+    # defaults). A resumed conversation keeps the model it last ran with:
+    # tasks/<id>.model and tasks/<id>.effort set them, read at each run so
+    # a change applies at the next wake-up
+    fx=()
+    [ -f "$T/$id.model" ] && fx+=(--model "$(cat "$T/$id.model")")
+    [ -f "$T/$id.effort" ] && fx+=(--effort "$(cat "$T/$id.effort")")
     # claude -p stops subagents still running 10 min after a turn ends,
     # which ended a task in the middle of its work: wait for them as long
     # as they run, like the app does
