@@ -21,8 +21,8 @@
 # for the new one. A run that exits after launching its follow-up is not the
 # end: status « suite lancée », no notification, and the journal and the page
 # show the chain as one task, still « en cours ». Only the task that ends
-# without a follow-up notifies « <nom> est terminé ». Problems (attend on a
-# failed run, échec, relance) are notified as for any task.
+# without a follow-up notifies « <nom> est terminé ». A failure, a relaunch,
+# or a question from a task that launched nothing are notified as for any task.
 #
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
