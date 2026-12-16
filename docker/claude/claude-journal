@@ -22,6 +22,13 @@ subagent, so while `task-runner status` says « en cours », the Stop hook keeps
 the task « en cours » and notes the reply as a « Point d'étape »; `finish`,
 called by task-runner when claude -p has exited, sets the final status
 (terminée, attend if the report ends on a question, échec) and « À toi ».
+
+A chain (tasks/<id>.parent and .chain, written by nas-task start from a
+detached task) is one task for the user: each task keeps its note, linked to
+the previous and next ones, but only the last task of the chain is on the
+dashboard, « En cours » while a task runs or has just launched the next one
+(status « suite », set by `finish <id> 0 <seconds> <next id>`); `done` removes
+the notes of the whole chain.
 """
 import fcntl
 import json
@@ -43,7 +50,7 @@ LINK = "Claude/Tâches"
 
 LABELS = {"en cours": "En cours", "attend": "Attend ta réponse", "terminée": "Terminée",
           "interrompue": "Interrompue", "échec": "Échec", "arrêtée": "Arrêtée",
-          "en pause": "En pause"}
+          "en pause": "En pause", "suite": "Suite lancée"}
 
 
 def now():
@@ -73,6 +80,42 @@ def load(sid):
             "created": now(), "file": None, "name": None, "folder": ""}
 
 
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def chained(t):
+    """Chain fields from task-runner's files: parent, chain, position."""
+    parent = read(RUNNER / f"{t['id']}.parent")
+    if not parent:
+        return
+    t["parent"], t["chain"] = parent, read(RUNNER / f"{t['id']}.chain") or parent
+    p = STATE / f"{parent}.json"
+    if p.exists():
+        t["iteration"] = json.loads(p.read_text()).get("iteration", 1) + 1
+        return
+    # No note of the parent: count the tasks before this one
+    n, cur, seen = 1, t["id"], set()
+    while cur and cur not in seen:
+        seen.add(cur)
+        cur = read(RUNNER / f"{cur}.parent")
+        n += bool(cur)
+    t["iteration"] = n
+
+
+def note(sid):
+    """[[link]] to a task's note, or None before it has one."""
+    p = STATE / f"{sid}.json"
+    try:
+        t = json.loads(p.read_text())
+    except (OSError, ValueError):
+        return None
+    return f"[[{LINK}/{t['file'][:-3]}|tâche {t.get('iteration', 1)}]]" if t.get("file") else None
+
+
 def task_name(t):
     name = (NAMES / t["id"]).read_text().strip() if (NAMES / t["id"]).exists() else ""
     if name:
@@ -83,12 +126,14 @@ def task_name(t):
 
 def place(t):
     """Note file name; renamed once the task has its real name."""
-    name = task_name(t)
-    wanted = f"{t['created'][:10]} {safe(name)}.md"
+    name = file = task_name(t)
+    if t.get("iteration", 1) > 1:  # a later task of a chain
+        file = f"{name} · tâche {t['iteration']}"
+    wanted = f"{t['created'][:10]} {safe(file)}.md"
     if t["file"] != wanted:
         target, i = TASKS / wanted, 2
         while target.exists() and t["file"] != target.name:
-            target = TASKS / f"{t['created'][:10]} {safe(name)} ({i}).md"
+            target = TASKS / f"{t['created'][:10]} {safe(file)} ({i}).md"
             i += 1
         if t["file"] and (TASKS / t["file"]).exists():
             (TASKS / t["file"]).rename(target)
@@ -126,6 +171,13 @@ def render(t):
     ]
     body = [f"# {t['name']}", "",
             f"**{LABELS.get(t['status'], t['status'])}** · {t['source']} · dossier `{t['folder'] or '~'}`", ""]
+    if t.get("parent") or t.get("next"):
+        links = [f"Tâche {t.get('iteration', 1)} d'une chaîne."]
+        if t.get("parent"):
+            links.append(f"Précédente : {note(t['parent']) or t['parent']}.")
+        if t.get("next"):
+            links.append(f"Suivante : {note(t['next']) or t['next'] + ' (démarre)'}.")
+        body += [" ".join(links), ""]
     if t["status"] == "attend":
         body += ["> [!question] Claude attend ta réponse",
                  "> Réponds dans la conversation (app Claude, environnement NAS), ou demande à Claude sur le Mac de continuer cette tâche.", ""]
@@ -148,16 +200,24 @@ def board():
         except ValueError:
             continue
     tasks.sort(key=lambda t: t.get("updated", t["created"]), reverse=True)
+    # A chain shows as its last task only
+    last = {}
+    for t in tasks:
+        key = t.get("chain") or t["id"]
+        if key not in last or t.get("iteration", 1) > last[key].get("iteration", 1):
+            last[key] = t
+    tasks = [t for t in tasks if last[t.get("chain") or t["id"]] is t]
 
     def link(t):
-        return f"[[{LINK}/{t['file'][:-3]}|{t['name']}]]"
+        n = t.get("iteration", 1)
+        return f"[[{LINK}/{t['file'][:-3]}|{t['name']}]]" + (f" (tâche {n} de la chaîne)" if n > 1 or t.get("next") else "")
 
     out = ["# Claude sur le NAS", "",
            f"Mis à jour le {now()}. Une note par tâche dans [[{LINK}|Tâches]] ; activité en direct : https://dxp2800gt.tail457da5.ts.net:8240", ""]
     groups = [("En cours", "en cours"), ("En pause", "en pause"), ("Attendent ta réponse", "attend"),
               ("Interrompues", "interrompue")]
     for title, status in groups:
-        items = [t for t in tasks if t["status"] == status and t.get("file")]
+        items = [t for t in tasks if (t["status"] == status or status == "en cours" and t["status"] == "suite") and t.get("file")]
         if items:
             out += [f"## {title}", ""] + [f"- {link(t)} · {t['source']} · depuis {t.get('updated', t['created'])}" for t in items] + [""]
     todo = [t for t in tasks if t["todo"] and t["status"] in ("terminée", "attend", "échec") and t.get("file")]
@@ -184,10 +244,20 @@ def board():
 
 def save(t):
     t["updated"] = now()
+    chained(t)
     STATE.mkdir(parents=True, exist_ok=True)
     (STATE / f"{t['id']}.json").write_text(json.dumps(t, ensure_ascii=False, indent=1))
     render(t)
     (STATE / f"{t['id']}.json").write_text(json.dumps(t, ensure_ascii=False, indent=1))
+    # The previous task of a chain links to this one's note once it exists
+    p = STATE / f"{t.get('parent')}.json"
+    if t.get("parent") and p.exists():
+        parent = json.loads(p.read_text())
+        if parent.get("next") != t["id"] or parent.get("next_file") != t["file"]:
+            parent["next"], parent["next_file"] = t["id"], t["file"]
+            if parent.get("file"):
+                render(parent)
+            p.write_text(json.dumps(parent, ensure_ascii=False, indent=1))
     board()
 
 
@@ -237,8 +307,9 @@ def waits(reply):
     return reply.rstrip().rstrip("*").rstrip().endswith("?")
 
 
-def finish(sid, code, secs):
-    """task-runner: claude -p has exited, the task is over. Prints the status."""
+def finish(sid, code, secs, after=None):
+    """task-runner: claude -p has exited, the task is over, or goes on in the
+    next task of its chain (after). Prints the status."""
     t = load(sid)
     path = transcript_of(sid)
     reply = last_reply(path)[0] if path else ""
@@ -253,10 +324,12 @@ def finish(sid, code, secs):
             text += "\n\nFin du journal du run :\n\n```\n" + "\n".join(tail) + "\n```"
         t["entries"].append({"time": now(), "kind": "Échec", "duration": duration(secs), "text": text})
     else:
-        waiting = bool(reply) and waits(reply)
-        t["status"] = "attend" if waiting else "terminée"
+        waiting = bool(reply) and waits(reply) and not after
+        t["status"] = "suite" if after else "attend" if waiting else "terminée"
         t["todo"] = todo_of(reply)
-        kind = "Questions de Claude" if waiting else "Bilan"
+        kind = "Questions de Claude" if waiting else "Bilan d'étape (suite lancée)" if after else "Bilan"
+        if after:
+            t["next"] = after
         last = t["entries"][-1] if t["entries"] else {}
         if reply and last.get("kind") == "Point d'étape" and last.get("text") == reply:
             # The last turn's reply, noted by the Stop hook: it was the report
@@ -322,7 +395,7 @@ def main():
                                  "text": sys.argv[4]})
             save(t)
         elif cmd == "finish":  # runner: finish <id> <exit code> <seconds>
-            finish(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]))
+            finish(sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5] if len(sys.argv) > 5 else None)
         elif cmd == "startup":  # the container restarted: nothing can still be running
             for p in STATE.glob("*.json"):
                 t = json.loads(p.read_text())
@@ -333,17 +406,26 @@ def main():
                     save(t)
                     print(t["id"])
             board()
-        elif cmd == "done":  # done <id>: the user has what he needed, the note goes
+        elif cmd == "done":  # done <id>: the user has what he needed, the notes go
             p = STATE / f"{sys.argv[2]}.json"
             if not p.exists():
                 print("tâche inconnue", file=sys.stderr)
                 sys.exit(1)
             t = json.loads(p.read_text())
-            if t.get("file") and (TASKS / t["file"]).exists():
-                (TASKS / t["file"]).unlink()
-            p.unlink()
+            key = t.get("chain") or t["id"]
+            gone = 0
+            for q in STATE.glob("*.json"):
+                try:
+                    m = json.loads(q.read_text())
+                except ValueError:
+                    continue
+                if m["id"] == t["id"] or (m.get("chain") or m["id"]) == key:
+                    if m.get("file") and (TASKS / m["file"]).exists():
+                        (TASKS / m["file"]).unlink()
+                    q.unlink()
+                    gone += 1
             board()
-            print(f"{t.get('name') or sys.argv[2]} : note supprimée")
+            print(f"{t.get('name') or sys.argv[2]} : " + ("note supprimée" if gone == 1 else f"{gone} notes de la chaîne supprimées"))
         elif cmd == "board":
             board()
 
