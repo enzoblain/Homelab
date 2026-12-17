@@ -22,8 +22,8 @@ of their turn.
 A chain (tasks that each launch the next one, such as a long research doing
 one iteration per task; tasks/<id>.parent and .chain, written by nas-task) is
 one card: the state of its last task, which the buttons act on, « En cours »
-while it runs or has just been launched, its position in the chain, and the
-list of its tasks.
+while it runs or has just been launched, and the time since its first task
+started. The steps in between are not shown.
 
 Also lists the scheduled tasks of every stack (schedules.json): when they run,
 their next and last run, as written by the shared launcher schedules/run. A

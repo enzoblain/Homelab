@@ -21,8 +21,17 @@
 # for the new one. A run that exits after launching its follow-up is not the
 # end: status « suite lancée », no notification, and the journal and the page
 # show the chain as one task, still « en cours ». Only the task that ends
-# without a follow-up notifies « <nom> est terminé ». A failure, a relaunch,
-# or a question from a task that launched nothing are notified as for any task.
+# without a follow-up notifies « <nom> est terminé ». A failure or a question
+# from a task that launched nothing are notified as for any task; a relaunch
+# after a restart is not, inside a chain (the user hears only of its end).
+#
+# The runner keeps a chain going by itself: a task with .suite (the brief of
+# the next step; nas-task writes it for a research of the vault, and every
+# task of the chain inherits it with .model and .effort) that exits well
+# without launching its follow-up gets one from the runner, unless the
+# research is over (statut conclue, abandonnée or terminée in the front
+# matter of Synthèse.md), the last reply ends on a question, or the run
+# changed neither État.md nor Synthèse.md (no progress: no endless loop).
 #
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
@@ -72,6 +81,35 @@ next_of() { # id [since]
     [ -f "$T/$c.dir" ] && [ "$(stat -c %Y "$T/$c.dir")" -ge "${2:-0}" ] && echo "$c"
   done | tail -1
 }
+# A task of a chain, or that will start one: its steps are never notified
+in_chain() { [ -f "$T/$1.chain" ] || [ -s "$T/$1.suite" ] || [ -n "$(next_of "$1")" ]; }
+
+# The follow-up the runner launches itself when the task forgot it (see the
+# top). Prints its id, or nothing when the chain must end here
+auto_next() { # id start-of-run
+  local id=$1 since=$2 dir st last new x
+  [ -s "$T/$id.suite" ] || return 0
+  dir=$(cat "$T/$id.dir")
+  st=$(awk 'NR == 1 && $0 != "---" {exit} NR > 1 && $0 == "---" {exit} sub(/^statut: */, "") {print}' "$dir/Synthèse.md" 2>/dev/null)
+  case "$st" in conclu*|abandonn*|termin*) return 0 ;; esac
+  last=$(tail -n 60 "$T/$id.log" 2>/dev/null | awk 'NF {l = $0} END {print l}' | sed 's/[* ]*$//')
+  [[ "$last" == *"?" ]] && return 0
+  for x in "État.md" "Synthèse.md"; do
+    [ -f "$dir/$x" ] && [ "$(stat -c %Y "$dir/$x")" -ge "$since" ] && break
+    x=""
+  done
+  [ -n "$x" ] || return 0
+  new=$(cat /proc/sys/kernel/random/uuid)
+  cp "$T/$id.suite" "$T/$new.md"
+  for x in suite model effort; do [ -f "$T/$id.$x" ] && cp "$T/$id.$x" "$T/$new.$x"; done
+  cp "$HOME/.claude/notify/sessions/$id" "$HOME/.claude/notify/sessions/$new" 2>/dev/null
+  echo "$id" > "$T/$new.parent"
+  chain_of "$id" > "$T/$new.chain"
+  cp "$T/$id.dir" "$T/$new.dir"
+  setsid "$0" run "$new" >/dev/null 2>&1 < /dev/null &
+  echo "$new"
+}
+
 alive() { local p; p=$(cat "$T/$1.pid" 2>/dev/null) && [ -n "$p" ] && grep -qa -- "$1" "/proc/$p/cmdline" 2>/dev/null; }
 status() {
   if [ -f "$T/$1.stopped" ]; then echo arrêtée
@@ -204,9 +242,14 @@ run() {
     wait_programs "$id" || break
     flag=--resume
   done
+  local next; next=$(next_of "$id" "$start")
+  # The task forgot to launch the next step of its chain: the runner does
+  if [ "$code" = 0 ] && [ -z "$next" ] && [ ! -f "$T/$id.stopped" ] && [ ! -f "$T/$id.paused" ]; then
+    next=$(auto_next "$id" "$start")
+  fi
   echo $code > "$T/$id.exit"
   rm -f "$T/$id.pid" "$T/$id.alive"
-  finish "$id" "$code" $(( $(date +%s) - start )) "$(next_of "$id" "$start")"
+  finish "$id" "$code" $(( $(date +%s) - start )) "$next"
 }
 
 # The real end of a task: claude -p has exited. A stop or a pause ended it on
@@ -310,7 +353,8 @@ relaunch() {
   echo "$tries" > "$T/$id.tries"
   printf '%s\n' "Tu as été interrompu par un redémarrage du NAS ou du conteneur. Reprends exactement où tu en étais : vérifie ce qui est déjà fait (fichiers, git, commits) sans le refaire, termine la tâche, puis donne ton bilan." > "$T/$id.md"
   claude-journal event "$id" "en cours" "Relancée automatiquement après une interruption (essai $tries sur $MAX_TRIES)."
-  notify "$(name "$id") a été relancé" "La tâche a été interrompue et reprend où elle en était."
+  # Inside a chain the user hears only of its end
+  in_chain "$id" || notify "$(name "$id") a été relancé" "La tâche a été interrompue et reprend où elle en était."
   setsid "$0" run "$id" >/dev/null 2>&1 < /dev/null &
 }
 
@@ -362,5 +406,5 @@ case "${1:-}" in
       fi
       sleep 5
     done ;;
-  *) sed -n '2,45p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
