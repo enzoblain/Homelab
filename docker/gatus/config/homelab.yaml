@@ -123,6 +123,12 @@ endpoints:
     interval: 5m
     conditions: ["[STATUS] == 200"]
     alerts: [{type: custom}]
+  - name: Wakapi
+    group: tools
+    url: http://127.0.0.1:8250/api/health
+    interval: 5m
+    conditions: ["[STATUS] == 200", "[BODY] == pat(*db=1*)"]
+    alerts: [{type: custom}]
   # ntfy cannot report its own failure: this one only shows on the page
   - name: ntfy
     group: tools

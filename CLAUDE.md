@@ -27,6 +27,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `gatus` | 8085 | `gatus/{config,data}`; checks and ntfy alerts |
 | `homepage` | 3100 | `homepage/config`; dashboard |
 | `veille` | 8180 | `veille/db`; Miniflux, morning digest by Claude |
+| `wakapi` | 8250 | `wakapi/data` (SQLite); coding time of every computer, WakaTime plugins pointed at it |
 | `kiwix` | 8190 | `kiwix/zim`, not backed up (`download.sh`) |
 | `scrutiny` | 8210 | `scrutiny/{config,influxdb}`; disk SMART |
 | `beszel` | 8220 | `beszel/data`; NAS metrics and alerts |
