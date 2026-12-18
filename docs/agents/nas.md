@@ -10,6 +10,7 @@ Read when your task touches the NAS itself, Tailscale, the HTTPS addresses, the 
 - `apt` has a broken dependency from UGOS (`ctdb`): simulate with `apt-get -s` first and install only named packages. A UGOS update can remove what `apt` installed (git).
 - Files on `/volume1` all look executable: `core.filemode` is `false` in the NAS clone; set modes to `644` (scripts `755`) in commits.
 - Every `.env` is `600`. `sed -i` on `/volume1` resets a file to `777`: run `chmod 600` on a `.env` after editing it.
+- Memory is often short (8 GB for every stack, Claude's computations included) and idle containers get swapped out. Nextcloud's app, MariaDB and Redis have a `mem_reservation` (cgroup `memory.low`) that keeps them in RAM: without it its status page took over 10 s and Gatus reported it down. Change it live with `docker update --memory-reservation`, then in the compose file.
 
 ## HTTPS on the tailnet
 

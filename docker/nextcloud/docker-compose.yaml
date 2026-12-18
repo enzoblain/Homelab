@@ -6,6 +6,9 @@ services:
     container_name: nextcloud_db
     restart: always
     command: --transaction-isolation=READ-COMMITTED --binlog-format=ROW
+    # Keeps this much in RAM when the NAS runs short of memory (cgroup
+    # memory.low): swapped out, the stack took over 10 s to answer.
+    mem_reservation: 256m
     volumes:
       - /volume1/docker/nextcloud/db:/var/lib/mysql
     environment:
@@ -20,6 +23,7 @@ services:
     image: nextcloud:35
     container_name: nextcloud_app
     restart: always
+    mem_reservation: 256m
     volumes:
       - /volume1/docker/nextcloud/data:/var/www/html/data
       - /volume1/docker/nextcloud/config:/var/www/html/config
@@ -46,6 +50,7 @@ services:
     container_name: nextcloud_redis
     restart: always
     command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    mem_reservation: 32m
     volumes:
       - /volume1/docker/nextcloud/redis:/data
     networks:
