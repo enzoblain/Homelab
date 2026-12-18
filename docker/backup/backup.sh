@@ -79,6 +79,7 @@ dump nextcloud nextcloud_db \
 copy_stopped vaultwarden
 copy_stopped forgejo
 copy_stopped beszel
+copy_stopped wakapi
 
 # Live database files are left out: the dumps above replace them. Kiwix files
 # are left out too (download.sh fetches them again), and so are the Scrutiny
@@ -91,6 +92,7 @@ if restic backup --host dxp2800gt --tag nightly \
     --exclude /data/docker/veille/db --exclude /data/docker/kiwix/zim \
     --exclude /data/docker/beszel/data --exclude /data/docker/scrutiny/influxdb \
     --exclude /data/docker/khoj/db --exclude /data/docker/khoj/models \
+    --exclude /data/docker/wakapi/data \
     --exclude '/data/share/#recycle' --exclude '._*' \
     /data/docker /data/share /data/dumps >> "$LOG" 2>&1; then
   restic forget --host dxp2800gt --prune --keep-daily "${KEEP_DAILY:-7}" \

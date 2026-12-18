@@ -48,6 +48,11 @@
         description: Notifications
         icon: ntfy.svg
         siteMonitor: http://127.0.0.1:8095/v1/health
+    - Wakapi:
+        href: https://dxp2800gt.tail457da5.ts.net:8250
+        description: Temps de code
+        icon: wakatime.svg
+        siteMonitor: http://127.0.0.1:8250/api/health
     - Miniflux:
         href: https://dxp2800gt.tail457da5.ts.net:8180
         description: Veille IA et recherche

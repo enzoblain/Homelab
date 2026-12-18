@@ -1,0 +1,27 @@
+services:
+  wakapi:
+    # WakaTime-compatible server for coding statistics: the WakaTime plugins
+    # (nvim, VS Code...) of every computer send their heartbeats here.
+    image: ghcr.io/muety/wakapi:2
+    container_name: wakapi
+    restart: always
+    # The NAS user owns ./data (create it before the first start)
+    user: "${PUID}:${PGID}"
+    environment:
+      WAKAPI_PASSWORD_SALT: ${PASSWORD_SALT}
+      WAKAPI_PUBLIC_URL: ${PUBLIC_URL}
+      WAKAPI_ALLOW_SIGNUP: ${ALLOW_SIGNUP}
+      WAKAPI_INSECURE_COOKIES: "false"
+      TZ: Europe/Paris
+    ports:
+      # Local only: tailscale serves it over HTTPS on the tailnet
+      - "127.0.0.1:${HTTP_PORT}:3000"
+    volumes:
+      - ./data:/data
+    # The image has no shell nor wget: its own /app/healthcheck probes /api/health
+    healthcheck:
+      test: ["CMD", "/app/healthcheck"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
