@@ -1,6 +1,9 @@
 #!/bin/sh
 # Morning digest, run by crond in the veille_digest container: the entries
-# Miniflux fetched since the last digest are summarised by Claude. The digest
+# Miniflux fetched since the last digest are summarised by Claude. « Since »
+# counts by entry id, not by publication date: arXiv dates its papers 00:00
+# New York but its feeds are fetched hours later (Cache-Control near 23 h),
+# so a date filter set at the last digest never saw them. The digest
 # goes to the « Rapports » page of the NAS (nasrun); ntfy only says it is
 # ready and opens that page. Read state is left alone.
 set -u
@@ -12,7 +15,8 @@ set -a; [ -f .env ] && . ./.env; set +a
 MODEL="${CLAUDE_MODEL:-claude-sonnet-5-5}"
 MINIFLUX="http://127.0.0.1:${HTTP_PORT:-8180}"
 LOG=$HERE/digest.log
-STATE=$HERE/digest.last   # Unix time of the last digest sent
+STATE=$HERE/digest.last-id  # Miniflux id of the newest entry already digested
+OLD_STATE=$HERE/digest.last # Unix time of the last digest (before digest.last-id)
 MAX_ENTRIES=300           # caps the cost of a day with a flood of papers
 REPORTS=/volume1/docker/nasrun/schedules/reports/veille-digest
 PAGE="${REPORTS_URL:-https://dxp2800gt.tail457da5.ts.net:8240/rapports}#veille-digest"
@@ -20,22 +24,31 @@ PAGE="${REPORTS_URL:-https://dxp2800gt.tail457da5.ts.net:8240/rapports}#veille-d
 log() { echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
 notify() {  # $1 title, $2 message, $3 page opened by a tap; plain French, no tags
   [ -n "${NTFY_TOPIC:-}" ] || return 0
-  curl -sf -o /dev/null -H "Title: $1" -H "Click: ${3:-${BASE_URL:-}}" \
+  curl -sf -m 30 -o /dev/null -H "Title: $1" -H "Click: ${3:-${BASE_URL:-}}" \
     --data-binary "$2" "${NTFY_SERVER:-http://127.0.0.1:8095}/$NTFY_TOPIC" || log "notification failed"
 }
 die() { log "ERROR: $1"; notify "La veille a échoué" "$1. Détails dans veille/digest.log sur le NAS."; exit 1; }
 
 [ -n "${ANTHROPIC_API_KEY:-}" ] || die "ANTHROPIC_API_KEY manquante dans .env"
 now=$(date +%s)
-since=$(cat "$STATE" 2>/dev/null || echo $((now - 86400)))
+last_id=$(cat "$STATE" 2>/dev/null)
+if [ -n "$last_id" ]; then
+  filter="after_entry_id=$last_id"
+else  # first run: entries added since the last digest, or the last day
+  filter="changed_after=$(cat "$OLD_STATE" 2>/dev/null || echo $((now - 86400)))"
+fi
 
-entries=$(curl -sf -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" \
-  "$MINIFLUX/v1/entries?after=$since&limit=$MAX_ENTRIES&order=published_at&direction=desc") \
+# Newest first, so a day over MAX_ENTRIES drops the oldest ones
+entries=$(curl -sf -m 60 -u "$ADMIN_USERNAME:$ADMIN_PASSWORD" \
+  "$MINIFLUX/v1/entries?$filter&limit=$MAX_ENTRIES&order=id&direction=desc") \
   || die "Miniflux ne répond pas"
 count=$(echo "$entries" | jq '.entries | length')
 if [ "$count" -eq 0 ]; then
-  log "nothing new"; echo "$now" > "$STATE"; exit 0
+  log "nothing new"
+  notify "Pas de veille ce matin" "Aucun nouvel article depuis la veille précédente."
+  exit 0
 fi
+newest=$(echo "$entries" | jq '[.entries[].id] | max')
 
 # One block per entry: category, title, source, link, start of the text
 doc=$(echo "$entries" | jq -r '.entries[] |
@@ -50,7 +63,7 @@ body=$(jq -n --arg model "$MODEL" --arg system "$system" --arg doc "$doc" '{
   system: $system,
   messages: [{role: "user", content: $doc}]
 }')
-response=$(echo "$body" | curl -s https://api.anthropic.com/v1/messages \
+response=$(echo "$body" | curl -s -m 900 https://api.anthropic.com/v1/messages \
   -H "content-type: application/json" \
   -H "x-api-key: $ANTHROPIC_API_KEY" \
   -H "anthropic-version: 2026-10-21" \
@@ -76,5 +89,5 @@ jq -n --argjson items "$items" --arg title "Veille du $(date +%d/%m)" --argjson 
 }' > "$REPORTS/$(date +%F).json.tmp" && mv "$REPORTS/$(date +%F).json.tmp" "$REPORTS/$(date +%F).json"
 [ "$kept" -gt 1 ] && plural=s || plural=
 notify "La veille du $(date +%d/%m) est prête" "$kept sujet$plural. Retrouve-la dans Rapports, sur la page du NAS." "$PAGE"
-echo "$now" > "$STATE"
+echo "$newest" > "$STATE"; rm -f "$OLD_STATE"
 log "ok: $count entries, $usage, $MODEL"
