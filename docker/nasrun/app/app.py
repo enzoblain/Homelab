@@ -292,6 +292,15 @@ def last_turn(path):
     return start
 
 
+def launch_time(tasks, sid):
+    """When nas-task sent the task: .dir is written once, then only read. The
+    conversation cannot tell: prompt_text skips a brief that is a /command."""
+    try:
+        return int((tasks / f"{sid}.dir").stat().st_mtime)
+    except OSError:
+        return None
+
+
 def run_alive(tasks, sid, mtime):
     """A task-runner run is under way (see the module docstring)."""
     if not (tasks / f"{sid}.pid").exists() or (tasks / f"{sid}.exit").exists():
@@ -355,7 +364,7 @@ def conversation(path, names):
         "id": sid,
         "name": name or title or short(prompt_text(first), 60),
         "folder": (first.get("cwd") or "").replace("/home/claude", "~"),
-        "started": stamp(first.get("timestamp")),
+        "started": launch_time(tasks, sid) or stamp(first.get("timestamp")),
         "turnStarted": turn_start,
         "pausedSince": paused and int((tasks / f"{sid}.paused").stat().st_mtime),
         "lastActivity": int(mtime),
@@ -431,10 +440,13 @@ def chains(convs, tasks):
             card = dict(shown[-1])
         else:
             continue
-        card["started"] = min((c["started"] for c in shown if c["started"]), default=card["started"])
+        # From the launch of the chain, also once its first tasks are too old
+        # to be shown (RECENT_DAYS)
+        starts = [launch_time(tasks, i) for i in ids] + [c["started"] for c in shown]
+        card["started"] = min((s for s in starts if s), default=None)
         card["chain"] = {
             "position": len(order),
-            "tasks": [{"id": i, "position": n + 1, "started": (by_id.get(i) or {}).get("started"),
+            "tasks": [{"id": i, "position": n + 1, "started": launch_time(tasks, i) or (by_id.get(i) or {}).get("started"),
                        "lastActivity": (by_id.get(i) or {}).get("lastActivity"),
                        "status": status_of(by_id.get(i), tasks, i, parents)} for n, i in enumerate(order)],
         }
