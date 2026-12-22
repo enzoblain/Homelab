@@ -313,6 +313,8 @@ def run_alive(tasks, sid, mtime):
 
 
 def conversation(path, names):
+    sid, tasks = path.stem, CLAUDE / "tasks"
+    task = (tasks / f"{sid}.dir").exists()
     first = None
     with path.open("rb") as f:
         for line in f:
@@ -320,13 +322,14 @@ def conversation(path, names):
                 rec = json.loads(line)
             except ValueError:
                 continue
-            if prompt_text(rec):
+            # A task always starts with its brief, which prompt_text skips when
+            # it is a /command: without it, the task would be missing here
+            if prompt_text(rec) or (task and rec.get("type") == "user" and not rec.get("isSidechain")):
                 first = rec
                 break
     if not first:
         return None
     recs = tail_records(path)
-    sid = path.stem
     name = read(names / sid)
     title = next((r.get("customTitle") for r in reversed(recs) if r.get("type") == "custom-title"), None)
     steps, last_text, turn_start, last_prompt, ended = [], "", None, "", False
@@ -348,8 +351,6 @@ def conversation(path, names):
         elif r.get("type") == "user":
             ended = False  # a tool result: the turn goes on
     mtime = path.stat().st_mtime
-    tasks = CLAUDE / "tasks"
-    task = (tasks / f"{sid}.dir").exists()
     stopped = task and (tasks / f"{sid}.stopped").exists()
     paused = task and not stopped and (tasks / f"{sid}.paused").exists()
     if task:
@@ -362,7 +363,7 @@ def conversation(path, names):
     requests = CLAUDE / "stop"
     return {
         "id": sid,
-        "name": name or title or short(prompt_text(first), 60),
+        "name": name or title or short(prompt_text(first) or "", 60),
         "folder": (first.get("cwd") or "").replace("/home/claude", "~"),
         "started": launch_time(tasks, sid) or stamp(first.get("timestamp")),
         "turnStarted": turn_start,
