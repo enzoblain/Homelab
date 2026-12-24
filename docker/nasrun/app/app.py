@@ -41,6 +41,7 @@ import json
 import os
 import re
 import shlex
+import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -59,7 +60,6 @@ CONV_ID = re.compile(r"^[0-9a-f-]{36}$")
 RECENT_DAYS = 7      # conversations shown
 WORKING_IDLE = 900   # a turn with no write for this long is treated as stopped
 ALIVE_LATE = 180     # task-runner heartbeat (every 60 s) older than this: run gone
-STEPS = 12
 SCHEDULES = Path(os.environ.get("SCHEDULES_DIR", "/schedules"))
 REPORT_ROOTS = [SCHEDULES / "reports", CLAUDE / "reports"]
 REPORT_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -231,16 +231,6 @@ def prompt_text(rec):
     return text
 
 
-def step(block):
-    """One tool call, in a few words."""
-    name, inp = block.get("name", "?"), block.get("input") or {}
-    detail = (inp.get("description") or inp.get("file_path") or inp.get("command") or inp.get("pattern")
-              or inp.get("url") or inp.get("query") or inp.get("prompt") or "")
-    if inp.get("file_path"):
-        detail = inp["file_path"].replace("/home/claude/", "~/")
-    return {"tool": name, "detail": short(detail, 140)}
-
-
 def stamp(value):
     try:
         return calendar.timegm(time.strptime(value[:19], "%Y-%m-%dT%H:%M:%S"))
@@ -312,9 +302,23 @@ def run_alive(tasks, sid, mtime):
         return time.time() - mtime < WORKING_IDLE
 
 
-def conversation(path, names):
-    sid, tasks = path.stem, CLAUDE / "tasks"
-    task = (tasks / f"{sid}.dir").exists()
+PARSED = {}  # path -> ((mtime, size, is a task), summary): only changed transcripts are read again
+CLAUDE_LOCK = threading.Lock()  # one read of the transcripts at a time, or the memory limit is hit
+
+
+def summary(path, task):
+    """What the page needs from a transcript, or None if it has no prompt."""
+    st = path.stat()
+    key = (st.st_mtime_ns, st.st_size, task)
+    known = PARSED.get(path)
+    if known and known[0] == key:
+        return known[1]
+    found = parse(path, task)
+    PARSED[path] = (key, found)
+    return found
+
+
+def parse(path, task):
     first = None
     with path.open("rb") as f:
         for line in f:
@@ -329,27 +333,29 @@ def conversation(path, names):
                 break
     if not first:
         return None
-    recs = tail_records(path)
-    name = read(names / sid)
-    title = next((r.get("customTitle") for r in reversed(recs) if r.get("type") == "custom-title"), None)
-    steps, last_text, turn_start, last_prompt, ended = [], "", None, "", False
-    for r in recs:
+    title, turn_start, ended = None, None, False
+    for r in tail_records(path):
+        if r.get("type") == "custom-title":
+            title = r.get("customTitle")
         if r.get("isSidechain"):
             continue
-        text = prompt_text(r)
-        if text:
-            turn_start, last_prompt, steps, ended = stamp(r.get("timestamp")), text, [], False
-            continue
-        if r.get("type") == "assistant":
-            msg = r.get("message", {})
-            for block in msg.get("content") or []:
-                if block.get("type") == "tool_use":
-                    steps.append(step(block))
-                elif block.get("type") == "text" and block.get("text", "").strip():
-                    last_text = block["text"]
-            ended = msg.get("stop_reason") == "end_turn"
+        if prompt_text(r):
+            turn_start, ended = stamp(r.get("timestamp")), False
+        elif r.get("type") == "assistant":
+            ended = r.get("message", {}).get("stop_reason") == "end_turn"
         elif r.get("type") == "user":
             ended = False  # a tool result: the turn goes on
+    return {"title": title or short(prompt_text(first) or "", 60), "cwd": first.get("cwd") or "",
+            "started": stamp(first.get("timestamp")), "turnStarted": turn_start, "ended": ended}
+
+
+def conversation(path, names):
+    sid, tasks = path.stem, CLAUDE / "tasks"
+    task = (tasks / f"{sid}.dir").exists()
+    info = summary(path, task)
+    if not info:
+        return None
+    turn_start, ended = info["turnStarted"], info["ended"]
     mtime = path.stat().st_mtime
     stopped = task and (tasks / f"{sid}.stopped").exists()
     paused = task and not stopped and (tasks / f"{sid}.paused").exists()
@@ -363,9 +369,9 @@ def conversation(path, names):
     requests = CLAUDE / "stop"
     return {
         "id": sid,
-        "name": name or title or short(prompt_text(first) or "", 60),
-        "folder": (first.get("cwd") or "").replace("/home/claude", "~"),
-        "started": launch_time(tasks, sid) or stamp(first.get("timestamp")),
+        "name": read(names / sid) or info["title"],
+        "folder": info["cwd"].replace("/home/claude", "~"),
+        "started": launch_time(tasks, sid) or info["started"],
         "turnStarted": turn_start,
         "pausedSince": paused and int((tasks / f"{sid}.paused").stat().st_mtime),
         "lastActivity": int(mtime),
@@ -632,7 +638,9 @@ class Handler(BaseHTTPRequestHandler):
             found = jobs()
             self.send(200, {"now": int(time.time()), "jobs": found, "totals": totals(found)})
         elif self.path == "/api/claude":
-            self.send(200, {"now": int(time.time()), **claude()})
+            with CLAUDE_LOCK:
+                found = claude()
+            self.send(200, {"now": int(time.time()), **found})
         elif self.path in ("/rapports", "/rapports/"):
             self.send(200, REPORTS_PAGE, "text/html")
         elif self.path == "/api/reports":
@@ -690,5 +698,12 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def warm_up():
+    """First read of every transcript (about 30 s), before anyone opens the page."""
+    with CLAUDE_LOCK:
+        claude()
+
+
 if __name__ == "__main__":
+    threading.Thread(target=warm_up, daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
