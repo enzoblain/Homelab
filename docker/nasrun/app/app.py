@@ -1,4 +1,4 @@
-"""Status page of the nasrun jobs: what runs, for how long, with which resources.
+"""Vigie, the status page of the NAS: what runs, for how long, with which resources.
 
 Reads the job folders written by nasrun-agent (mounted read-only) and has no
 Docker access. A stop request is a file dropped in the requests folder; the
@@ -49,8 +49,11 @@ from pathlib import Path
 JOBS = Path(os.environ.get("JOBS_DIR", "/jobs"))
 REQUESTS = Path(os.environ.get("REQUESTS_DIR", "/requests"))
 PORT = int(os.environ.get("PORT", "8240"))
-INDEX = (Path(__file__).parent / "index.html").read_bytes()
-REPORTS_PAGE = (Path(__file__).parent / "reports.html").read_bytes()
+PAGES = {path: ((Path(__file__).parent / name).read_bytes(), kind) for path, name, kind in (
+    ("/", "index.html", "text/html"), ("/index.html", "index.html", "text/html"),
+    ("/rapports", "reports.html", "text/html"), ("/rapports/", "reports.html", "text/html"),
+    ("/style.css", "style.css", "text/css"), ("/common.js", "common.js", "text/javascript"),
+    ("/favicon.svg", "favicon.svg", "image/svg+xml"))}
 JOB_ID = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
 ACTIVE = {"queued", "pull", "build", "setup", "running"}
 LOG_LINES = 40
@@ -632,8 +635,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
-        if self.path in ("/", "/index.html"):
-            self.send(200, INDEX, "text/html")
+        if self.path in PAGES:
+            self.send(200, *PAGES[self.path])
         elif self.path == "/api/jobs":
             found = jobs()
             self.send(200, {"now": int(time.time()), "jobs": found, "totals": totals(found)})
@@ -641,8 +644,6 @@ class Handler(BaseHTTPRequestHandler):
             with CLAUDE_LOCK:
                 found = claude()
             self.send(200, {"now": int(time.time()), **found})
-        elif self.path in ("/rapports", "/rapports/"):
-            self.send(200, REPORTS_PAGE, "text/html")
         elif self.path == "/api/reports":
             self.send(200, {"reports": reports()})
         elif re.fullmatch(r"/api/reports/[^/]+/[^/]+", self.path):
