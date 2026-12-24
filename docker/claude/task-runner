@@ -33,6 +33,12 @@
 # matter of Synthèse.md), the last reply ends on a question, or the run
 # changed neither État.md nor Synthèse.md (no progress: no endless loop).
 #
+# A run that ends on an error is resumed by the runner, in the same
+# conversation, and the task stays « en cours » meanwhile (see `recover`):
+# after a usage limit, once it resets; after a network or API failure, with
+# growing delays (about 12 h without progress); after any other error, 3
+# times. Only then is the task an « échec », and notified.
+#
 #   task-runner run <id>      runs (or resumes) the task, in the foreground
 #   task-runner watch         at start then every minute, relaunches the
 #                             interrupted tasks (3 tries) and notifies, and
@@ -57,6 +63,11 @@ T="$HOME/.claude/tasks"
 # files; the page has no access to this container, so it drops them here
 STOP="$HOME/.claude/stop-requests"
 MAX_TRIES=3
+# Minutes before each new try after an error: network or API, then any other
+NET_DELAYS=${TASK_NET_DELAYS:-1 2 5 10 20 30 60 60 60 60 60 60 60 60 60 60 60}
+ERR_DELAYS=${TASK_ERR_DELAYS:-1 5 15}
+# A run at least this long (seconds) made progress: the network delays restart
+PROGRESS=600
 mkdir -p "$T" "$STOP"
 
 name() { cat "$HOME/.claude/notify/sessions/$1" 2>/dev/null || echo "Une tâche"; }
@@ -209,6 +220,50 @@ wait_for() { # [--max 12h] pid...
   echo "$n programme(s) noté(s). Termine maintenant ton tour, sans sous-agent ni commande en arrière-plan de Claude encore actifs : je te réveille quand ils sont finis."
 }
 
+# When a usage limit resets, in seconds since 1970, from Claude's message
+# (« resets 6:40pm (Europe/Paris) », « resets Dec 28 at 11pm (...) »), with 2
+# minutes of margin. No time read, or a time just passed: in 30 or 5 minutes
+reset_time() { # message
+  local now at tz when
+  now=$(date +%s)
+  at=$(sed -nE 's/.*resets (at )?([^(]+).*/\2/p' <<< "$1" | sed 's/,/ /g; s/ at / /; s/ *$//')
+  tz=$(sed -nE 's/.*resets [^(]*\(([A-Za-z0-9_+\/-]+)\).*/\1/p' <<< "$1")
+  when=$([ -n "$at" ] && TZ="${tz:-$TZ}" date -d "$at" +%s 2>/dev/null) || { echo $((now + 1800)); return; }
+  if [ "$when" -le $((now - 7200)) ]; then when=$((when + 86400)); fi
+  if [ "$when" -le "$now" ]; then echo $((now + 300)); else echo $((when + 120)); fi
+}
+
+# A run ended on an error: waits as long as its cause needs, then writes the
+# message that resumes the conversation. The counts nets and errs are run's.
+# Returns 1 when the task must end here: no try left, stop or pause
+recover() { # id exit-code seconds output-of-the-run
+  local id=$1 code=$2 secs=$3 last until why delays try
+  last=$(tail -c 2000 <<< "$4" | awk 'NF {l = $0} END {print l}' | cut -c1-300)
+  if grep -qiE "^(You.ve hit your|Claude( AI)? usage limit)" <<< "$last"; then
+    until=$(reset_time "$last"); why="la limite d'usage de Claude"
+  else
+    if grep -qiE '^API Error:.*(connect|network|socket|time[d ]*out|ECONN|ENOTFOUND|EAI_AGAIN|overloaded|rate.?limit|internal server|unavailable|\b(408|429|5[0-9][0-9])\b)' <<< "$last"; then
+      [ "$secs" -ge "$PROGRESS" ] && nets=0
+      why="une coupure du réseau ou de l'API"; delays=($NET_DELAYS); try=$((nets++))
+    else
+      why="une erreur (code $code)"; delays=($ERR_DELAYS); try=$((errs++))
+    fi
+    [ "$try" -lt "${#delays[@]}" ] || return 1
+    until=$(( $(date +%s) + ${delays[$try]} * 60 ))
+  fi
+  claude-journal event "$id" "en cours" "Coupée par $why : « $last ». Reprise automatique le $(date -d "@$until" '+%d/%m à %H:%M')." >/dev/null 2>&1
+  while :; do
+    [ -f "$T/$id.stopped" ] || [ -f "$T/$id.paused" ] && return 1
+    [ "$(date +%s)" -ge "$until" ] && break
+    sleep 5
+  done
+  # Before the conversation exists, the first message is still the one to send
+  exists "$id" || return 0
+  printf '%s\n' "Tu as été coupé par $why, et la tâche reprend maintenant ($(date '+%d/%m à %H:%M')). Reprends exactement où tu en étais : vérifie ce qui est déjà fait (fichiers, git, commits, programmes et sous-agents lancés) sans le refaire, termine la tâche en suivant sa demande, puis donne ton bilan." > "$T/$id.md"
+}
+
+exists() { find "$HOME/.claude/projects" -name "$1.jsonl" 2>/dev/null | grep -q .; }
+
 run() {
   local id=$1 flag=--session-id
   [ -f "$T/$id.dir" ] || { echo "tâche inconnue: $id" >&2; return 1; }
@@ -216,15 +271,16 @@ run() {
   # A paused task continued another way (nas-task continue): its programs go on
   thaw "$id" >/dev/null
   # Once the conversation exists, every run continues it
-  find "$HOME/.claude/projects" -name "$id.jsonl" 2>/dev/null | grep -q . && flag=--resume
+  exists "$id" && flag=--resume
   rm -f "$T/$id.exit" "$T/$id.stopped" "$T/$id.waitfor"
   cd "$(cat "$T/$id.dir")" || return 1
   exec 9>"$T/$id.pid"; echo $BASHPID >&9
   touch "$T/$id.alive"
   local start code; start=$(date +%s)
   # A run that ends after wait-for is not the end: the runner waits for the
-  # programs (the task stays « en cours ») and continues the conversation
-  local fx
+  # programs (the task stays « en cours ») and continues the conversation.
+  # Neither is a run that ends on an error: see recover
+  local fx nets=0 errs=0 t0 size
   while :; do
     # Same model, effort, skills and connectors as Claude on the Mac (its
     # defaults). A resumed conversation keeps the model it last ran with:
@@ -236,11 +292,18 @@ run() {
     # claude -p stops subagents still running 10 min after a turn ends,
     # which ended a task in the middle of its work: wait for them as long
     # as they run, like the app does
+    t0=$(date +%s); size=$(stat -c %s "$T/$id.log" 2>/dev/null || echo 0)
     CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 claude -p $flag "$id" "${fx[@]}" --output-format text < "$T/$id.md" >> "$T/$id.log" 2>&1
     code=$?
-    [ "$code" = 0 ] && [ -s "$T/$id.waitfor" ] || break
-    wait_programs "$id" || break
-    flag=--resume
+    if [ "$code" = 0 ]; then
+      [ -s "$T/$id.waitfor" ] || break
+      wait_programs "$id" || break
+    else
+      # Its follow-up is launched already: the chain goes on without it
+      [ -z "$(next_of "$id" "$start")" ] || break
+      recover "$id" "$code" $(( $(date +%s) - t0 )) "$(tail -c +$((size + 1)) "$T/$id.log")" || break
+    fi
+    exists "$id" && flag=--resume
   done
   local next; next=$(next_of "$id" "$start")
   # The task forgot to launch the next step of its chain: the runner does
@@ -406,5 +469,5 @@ case "${1:-}" in
       fi
       sleep 5
     done ;;
-  *) sed -n '2,54p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
+  *) sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'; exit 1 ;;
 esac
