@@ -17,7 +17,7 @@ MINIFLUX="http://127.0.0.1:${HTTP_PORT:-8180}"
 LOG=$HERE/digest.log
 STATE=$HERE/digest.last-id  # Miniflux id of the newest entry already digested
 OLD_STATE=$HERE/digest.last # Unix time of the last digest (before digest.last-id)
-MAX_ENTRIES=300           # caps the cost of a day with a flood of papers
+MAX_ENTRIES=600           # caps the cost of a flood; holds about three missed days
 REPORTS=/volume1/docker/nasrun/schedules/reports/veille-digest
 PAGE="${REPORTS_URL:-https://dxp2800gt.tail457da5.ts.net:8240/rapports}#veille-digest"
 
@@ -56,13 +56,14 @@ doc=$(echo "$entries" | jq -r '.entries[] |
 
 system='Tu rédiges la veille du matin d'"'"'un étudiant ingénieur qui s'"'"'intéresse au consensus distribué, à la complexité (P vs NP), à la vérification formelle et aux langages de programmation. On te donne les articles et billets publiés depuis la veille, chacun avec son lien. Choisis les plus importants pour lui, au plus 8, moins s'"'"'il y a moins de sujets qui valent la peine. Réponds uniquement par un tableau JSON, sans Markdown ni texte autour, dont chaque élément est {"sujet": "le sujet en 3 à 8 mots", "texte": "ce qui est nouveau et pourquoi ça compte, en une ou deux phrases", "source": "nom du site ou de l'"'"'auteur", "url": "le lien de l'"'"'article, recopié tel quel"}. En français.'
 
-body=$(jq -n --arg model "$MODEL" --arg system "$system" --arg doc "$doc" '{
+# The entries go through stdin: Linux refuses any single argument over 128 KB
+body=$(printf '%s' "$doc" | jq -Rs --arg model "$MODEL" --arg system "$system" '{
   model: $model, max_tokens: 8000,
   output_config: {effort: "medium"},
   fallbacks: "default",
   system: $system,
-  messages: [{role: "user", content: $doc}]
-}')
+  messages: [{role: "user", content: .}]
+}') || die "requête à Claude impossible à construire"
 response=$(echo "$body" | curl -s -m 900 https://api.anthropic.com/v1/messages \
   -H "content-type: application/json" \
   -H "x-api-key: $ANTHROPIC_API_KEY" \
