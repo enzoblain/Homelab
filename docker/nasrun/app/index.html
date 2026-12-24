@@ -3,370 +3,343 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Activité du NAS</title>
-<style>
-  :root {
-    --bg: #f6f6f4; --card: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
-    --accent: #2f6f5e; --bar: #e9e9e4; --warn: #a15c07; --danger: #b3261e; --radius: 10px;
-    color-scheme: light dark;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #161615; --card: #1f1f1d; --text: #ececea; --muted: #9a9a94; --line: #2f2f2c;
-      --accent: #6fbfa6; --bar: #2c2c29; --warn: #e0a04a; --danger: #f2867e; }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  main { max-width: 860px; margin: 0 auto; padding: 32px 16px 48px; }
-  header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-  h1 { font-size: 22px; font-weight: 600; margin: 0; }
-  .sub { color: var(--muted); font-size: 13px; }
-  .notice { padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius);
-    color: var(--warn); margin-bottom: 16px; display: none; }
-  .empty { text-align: center; padding: 48px 16px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); }
-  .empty strong { display: block; color: var(--text); font-weight: 600; margin-bottom: 4px; }
-  code { font: 13px ui-monospace, SFMono-Regular, Menlo, monospace; }
-  .job { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 12px; }
-  .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-  .name { font-size: 17px; font-weight: 600; margin: 0; }
-  .state { font-size: 13px; color: var(--muted); margin-top: 2px; }
-  .state b { color: var(--accent); font-weight: 600; }
-  .state b.off { color: var(--muted); }
-  .elapsed { font-variant-numeric: tabular-nums; font-size: 17px; font-weight: 600; white-space: nowrap; }
-  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px 24px; margin-top: 16px; }
-  .metric .label { font-size: 12px; color: var(--muted); }
-  .metric .value { font-variant-numeric: tabular-nums; }
-  .bar { height: 6px; background: var(--bar); border-radius: 3px; margin-top: 6px; overflow: hidden; }
-  .bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s ease; }
-  .bar span.high { background: var(--warn); }
-  .meta { margin-top: 14px; font-size: 13px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 16px; }
-  .command { flex-direction: column; gap: 2px; }
-  .command code { white-space: pre-wrap; word-break: break-word; max-height: 4.5em; overflow: auto; color: var(--text); }
-  details { margin-top: 12px; }
-  summary { cursor: pointer; font-size: 13px; color: var(--muted); }
-  pre { margin: 8px 0 0; padding: 12px; background: var(--bg); border-radius: 8px; max-height: 320px; overflow: auto;
-    font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; }
-  button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 8px; cursor: pointer;
-    border: 1px solid var(--line); background: var(--card); color: var(--danger); }
-  button:hover { border-color: var(--danger); }
-  button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button:disabled { color: var(--muted); cursor: default; border-color: var(--line); }
-  .actions { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
-  h2 { font-size: 14px; font-weight: 600; color: var(--muted); margin: 32px 0 12px; }
-  dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--card); color: var(--text); max-width: 380px; padding: 20px; }
-  dialog::backdrop { background: rgba(0,0,0,.35); }
-  dialog p { margin: 0 0 16px; }
-  dialog .row { display: flex; justify-content: flex-end; gap: 8px; }
-  dialog .cancel { color: var(--text); }
-  dialog .confirm { background: var(--danger); color: #fff; border-color: var(--danger); }
-  .usage { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; margin-bottom: 12px; }
-  .usage .grid { margin-top: 0; }
-  h2:first-of-type { margin-top: 0; }
-  button.quiet { color: var(--muted); }
-  button.quiet:hover { color: var(--text); border-color: var(--muted); }
-  .desc { margin: 8px 0 0; font-size: 14px; }
-  .state b.paused { color: var(--warn); }
-  .toast { display: none; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px;
-    background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 16px; font-size: 14px; }
-  @media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }
-</style>
+<title>Vigie</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<header class="site"><div class="site-in">
+  <a class="brand" href="/">Vigie</a>
+  <nav aria-label="Pages"><a href="/" aria-current="page">Activité</a><a href="/rapports">Rapports</a></nav>
+  <span class="fresh" id="fresh"></span>
+</div></header>
 <main>
-  <header>
-    <h1>Activité du NAS</h1>
-    <span class="sub"><span id="summary">Chargement…</span> · <a href="/rapports" style="color: var(--accent)">Rapports</a></span>
-  </header>
-  <div class="notice" id="notice" role="status">Le NAS ne répond pas, nouvel essai dans quelques secondes.</div>
-  <div class="toast" id="toast" role="status"></div>
-  <h2>Claude sur le NAS</h2>
-  <section id="claude"></section>
-  <h2>Programmes (nas-run)</h2>
-  <section id="running" aria-live="polite"></section>
-  <section id="waiting"></section>
-  <h2>Tâches automatiques</h2>
-  <section id="schedules"></section>
+  <h1 id="headline" aria-live="polite">Lecture de l'activité…</h1>
+  <p class="lead" id="lead" hidden></p>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <div class="meters" id="meters" hidden></div>
+  <section class="attention" id="attention" aria-labelledby="attention-title" hidden>
+    <h2 id="attention-title">À regarder</h2><ul id="attention-list"></ul>
+  </section>
+  <div class="columns">
+    <div class="stack">
+      <section aria-labelledby="now-title"><h2 id="now-title" tabindex="-1">Maintenant</h2><div class="panel" id="now" aria-busy="true"></div></section>
+      <section aria-labelledby="recent-title"><h2 id="recent-title" tabindex="-1">Terminé récemment</h2><div class="panel" id="recent" aria-busy="true"></div></section>
+    </div>
+    <div class="stack">
+      <section aria-labelledby="auto-title"><h2 id="auto-title" tabindex="-1">Tâches automatiques</h2><div class="panel" id="auto" aria-busy="true"></div></section>
+    </div>
+  </div>
 </main>
-
-<dialog id="confirm">
+<div id="toasts" role="status"></div>
+<dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
   <p id="confirm-text"></p>
-  <div class="row">
-    <button class="cancel" value="cancel" id="confirm-cancel">Continuer</button>
-    <button class="confirm" id="confirm-ok">Arrêter</button>
+  <div class="actions">
+    <button type="button" id="confirm-cancel" autofocus>Laisser tourner</button>
+    <button type="button" class="fill" id="confirm-ok"></button>
   </div>
 </dialog>
 
+<script src="/common.js"></script>
 <script>
+const RECENT_SHOWN = 6, CLAUDE_CPUS = 2;
 const STATES = {
   queued: "En attente", pull: "Téléchargement de l'image", build: "Construction de l'image",
   setup: "Installation des dépendances", running: "En cours",
   "réussi": "Terminé", "échec": "Échec", "délai dépassé": "Délai dépassé", "arrêté": "Arrêté",
   "tué (mémoire ?)": "Manque de mémoire", interrompu: "Interrompu",
 };
-let data = { now: 0, jobs: [] }, fetchedAt = Date.now(), pending = null;
+const BAD = new Set(["échec", "délai dépassé", "tué (mémoire ?)", "interrompu"]);
+
+// Each source loads on its own: a slow one never hides the others
+const SOURCES = {
+  jobs: { label: "les programmes", data: null, at: 0, error: false },
+  claude: { label: "Claude", data: null, at: 0, error: false },
+  schedules: { label: "les tâches automatiques", data: null, at: 0, error: false },
+};
+const { jobs: JOBS, claude: CLAUDE, schedules: SCHED } = SOURCES;
 
 function duration(s) {
   s = Math.max(0, Math.floor(s));
-  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
-  if (h) return `${h} h ${String(m).padStart(2, "0")} min`;
-  if (m) return `${m} min ${String(r).padStart(2, "0")} s`;
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), r = s % 60;
+  const two = n => String(n).padStart(2, "0");
+  if (d) return `${d} j ${h} h`;
+  if (h) return `${h} h ${two(m)} min`;
+  if (m) return `${m} min ${two(r)} s`;
   return `${r} s`;
 }
-function el(tag, attrs = {}, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) k === "class" ? e.className = v : e.setAttribute(k, v);
-  for (const k of kids) if (k != null) e.append(k);
-  return e;
-}
 const fr = (n, d = 0) => n.toLocaleString("fr-FR", { maximumFractionDigits: d });
-// Docker sizes ("612.4MiB", "1.2GiB") and limits ("1g", "512m") in French units
-function size(text) {
+const UNITS = { "": 1 / 1048576, k: 1 / 1024, m: 1, g: 1024, t: 1048576 };
+const megas = n => n >= 1024 ? `${fr(n / 1024, 1)} Go` : `${fr(n)} Mo`;
+const bytes = n => megas(n / 1048576);
+function size(text) {  // Docker sizes ("612.4MiB", "1.2GiB")
   const m = /^([\d.]+)\s*([kmgt]?)i?b?$/i.exec((text || "").trim());
-  if (!m) return text || "—";
-  const n = parseFloat(m[1]), u = m[2].toLowerCase();
-  return u === "g" ? `${fr(n, 1)} Go` : u === "t" ? `${fr(n, 1)} To` : u === "k" ? `${fr(n)} ko` : u === "m" ? `${fr(n)} Mo` : `${fr(n)} o`;
+  return m ? megas(parseFloat(m[1]) * UNITS[m[2].toLowerCase()]) : "—";
 }
-function bytes(n) { return size(n / 1048576 + "m"); }
-function percent(text) { const n = parseFloat(text); return isNaN(n) ? null : n; }
-function bar(p) {
-  const span = el("span"); span.style.width = `${Math.min(100, Math.max(0, p ?? 0))}%`;
-  if (p >= 85) span.classList.add("high");
-  return el("div", { class: "bar", role: "presentation" }, span);
+const clock = d => d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+function when(t) {
+  const d = new Date(t * 1000), day = n => { const x = new Date(); x.setDate(x.getDate() + n); return x.toDateString(); };
+  const name = d.toDateString() === day(0) ? "aujourd'hui" : d.toDateString() === day(1) ? "demain"
+    : d.toDateString() === day(-1) ? "hier" : d.toLocaleDateString("fr-FR", LONG);
+  return `${name} à ${clock(d)}`;
 }
-function metric(label, value, p) {
-  return el("div", { class: "metric" }, el("div", { class: "label" }, label),
-    el("div", { class: "value" }, value), p === undefined ? null : bar(p));
-}
-
-function card(j) {
-  const live = j.active ? (Date.now() - fetchedAt) / 1000 : 0;
-  const state = el("div", { class: "state" }, el("b", { class: j.active ? "" : "off" }, STATES[j.status] || j.status));
-  if (j.tries > 1) state.append(` · relancé ${j.tries - 1} fois`);
-  if (j.stopRequested && j.active) state.append(" · arrêt en cours");
-  const top = el("div", { class: "top" },
-    el("div", {}, el("p", { class: "name" }, j.name), state),
-    el("div", { class: "elapsed", "data-elapsed": j.active ? j.elapsed : "", title: "Temps écoulé" }, duration(j.elapsed + live)));
-  const box = el("article", { class: "job", "aria-label": j.name }, top);
-
-  if (j.active) {
-    // What this program uses; the limit that counts is the total, at the top
-    const s = j.stats, cpu = s ? percent(s.cpu) : null;
-    box.append(el("div", { class: "grid" },
-      metric("Processeur", s ? `${fr(cpu / 100, 2)} CPU` : "—"),
-      metric("Mémoire", s ? size(s.memory.split(" / ")[0]) : "—"),
-      metric("Processus", s ? s.pids : "—"),
-      j.timeout ? metric("Délai restant", duration(j.timeout - j.elapsed - live), (j.elapsed + live) / j.timeout * 100)
-                : metric("Délai", "aucun")));
-  }
-  const meta = el("div", { class: "meta" },
-    el("span", {}, "Image ", el("code", {}, j.image)),
-    el("span", {}, j.network ? "Réseau activé" : "Sans réseau"));
-  box.append(meta);
-  if (j.active) {
-    const stop = el("button", { type: "button" }, j.stopRequested ? "Arrêt demandé" : "Arrêter");
-    stop.disabled = j.stopRequested;
-    stop.addEventListener("click", () => askStop(j));
-    box.append(el("div", { class: "actions" }, stop));
-  }
-  return box;
-}
-
-let claude = { conversations: [] }, claudeAt = Date.now();
 function ago(t) {
   const s = Math.max(0, Date.now() / 1000 - t);
   if (s < 60) return "à l'instant";
   if (s < 3600) return `il y a ${Math.floor(s / 60)} min`;
-  if (s < 86400) return `il y a ${Math.floor(s / 3600)} h`;
-  return new Date(t * 1000).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  return s < 43200 ? `il y a ${Math.floor(s / 3600)} h` : when(t);
 }
-function conv(c) {
-  const live = c.working ? (Date.now() - claudeAt) / 1000 : 0;
-  // A detached task, and a chain (a long research, one task per step) as one
-  // job: its time runs from its launch until its real end, whatever the step
-  const whole = c.chain || c.task;
-  const from = whole ? c.started : c.turnStarted;
-  const since = from ? claude.now - from : 0;
-  const state = el("div", { class: "state" }, el("b", { class: c.working ? "" : "off" },
-    c.working ? "En cours" : c.paused ? "En pause" : c.stopped ? "Arrêtée" : c.failed ? "Échec" : "Terminé"),
-    c.working ? null : c.paused ? ` · ${ago(c.pausedSince)}` : ` · ${ago(c.lastActivity)}`,
-    c.stopRequested ? " · arrêt en cours" : c.pauseRequested ? " · mise en pause…" : c.resumeRequested ? " · reprise…" : null);
-  const top = el("div", { class: "top" },
-    el("div", {}, el("p", { class: "name" }, c.name), state),
-    c.working ? el("div", { class: "elapsed", "data-elapsed": since, "data-claude": "1", title: whole ? "Temps écoulé depuis le lancement" : "Temps écoulé sur la demande en cours" }, duration(since + live)) : null);
-  const box = el("article", { class: "job", "aria-label": c.name }, top);
-  // What this conversation's own processes use; the limit is the total, at the top
-  if (c.usage) box.append(el("div", { class: "grid" },
-    metric("Processeur", `${fr(c.usage.cpus, 2)} CPU`),
-    metric("Mémoire", bytes(c.usage.memory)),
-    metric("Processus", c.usage.pids)));
-  if ((c.working || c.paused) && c.task) {
-    const busy = c.stopRequested || c.pauseRequested || c.resumeRequested;
-    const toggle = c.paused
-      ? el("button", { type: "button" },
-          c.resumeRequested ? "Reprise demandée" : "Reprendre")
-      : el("button", { type: "button" },
-          c.pauseRequested ? "Pause demandée" : "Mettre en pause");
-    toggle.disabled = busy;
-    toggle.addEventListener("click", () => claudeAction(c, c.paused ? "resume" : "pause"));
-    const stop = el("button", { type: "button" }, c.stopRequested ? "Arrêt demandé" : "Arrêter");
-    stop.disabled = busy;
-    stop.addEventListener("click", () => askStop({ ...c, claude: true }));
-    box.append(el("div", { class: "actions" }, toggle, stop));
+
+// Buttons: data-key finds the same button again after a redraw, to keep the focus on it
+const busy = new Set();
+function button(key, label, name, act, cls = "", disabled = false) {
+  const b = el("button", { type: "button", class: cls, "data-key": key, "aria-label": `${label} : ${name}` }, label);
+  // Not « disabled », which would drop the focus while the request runs
+  if (disabled || busy.has(key.split(":")[0])) b.setAttribute("aria-disabled", "true");
+  else b.addEventListener("click", act);
+  return b;
+}
+const state = (text, cls = "") => el("span", { class: `state ${cls}` }, text);
+const figure = (label, value) => el("span", { class: "num" }, `${label} `, el("b", {}, String(value)));
+const ticking = (from, source) => el("div", { class: "clock num", "data-from": from, "data-source": source, title: "Temps écoulé" });
+
+function post(url) {
+  return fetch(url, { method: "POST", headers: { "X-Requested-With": "nasrun" }, signal: AbortSignal.timeout(15000) })
+    .then(r => { if (!r.ok) throw new Error(r.status); });
+}
+async function act(id, url, source, failure) {
+  busy.add(id); draw();
+  try { await post(url); return true; }
+  catch { toast(`${failure} Vérifie la connexion au NAS, puis réessaie.`, null, true); return false; }
+  finally { await load(source, true); busy.delete(id); draw(); }
+}
+
+function convRow(c) {
+  const url = `/api/claude/${encodeURIComponent(c.id)}`, live = c.working || c.paused;
+  // A detached task or a chain runs from its launch; an app conversation, from its last prompt
+  const from = c.chain || c.task ? c.started : c.turnStarted;
+  const note = c.stopRequested ? "arrêt en cours" : c.pauseRequested ? "mise en pause en cours" : c.resumeRequested ? "reprise en cours" : null;
+  const label = c.working ? state("En cours", "on") : c.paused ? state("En pause", "wait") : c.failed ? state("Échec", "bad")
+    : state(c.stopped ? "Arrêté" : "Terminé");
+  const facts = ["Claude", c.paused ? `depuis ${ago(c.pausedSince).replace(/^il y a /, "")}` : live ? null : ago(c.lastActivity),
+    live && c.chain ? `étape ${c.chain.position}` : null, note].filter(Boolean);
+  const line = el("p", { class: "line" }, label, ` · ${facts.join(" · ")}`);
+  const row = el("article", { class: live ? "row big" : "row", id: `c-${c.id}` });
+  if (!live) {
+    row.append(el("div", { class: "head" }, el("div", {}, el("h3", {}, c.name), line),
+      button(`${c.id}:hide`, "Retirer", c.name, () => hide(c), "plain")));
+    return row;
   }
-  if (!c.working && !c.paused) {
-    const hide = el("button", { type: "button", class: "quiet" }, "Retirer de la page");
-    hide.addEventListener("click", () => setHidden(c, true));
-    box.append(el("div", { class: "actions" }, hide));
+  row.append(el("div", { class: "head" }, el("div", {}, el("h3", {}, c.name), line), c.working && from ? ticking(from, "claude") : null));
+  if (c.usage && c.working) row.append(el("div", { class: "figures" }, figure("Processeur", `${fr(c.usage.cpus, 2)} CPU`),
+    figure("Mémoire", bytes(c.usage.memory)), figure("Processus", c.usage.pids)));
+  if (c.task) {
+    const wait = c.stopRequested || c.pauseRequested || c.resumeRequested;
+    row.append(el("div", { class: "actions" },
+      c.paused ? button(`${c.id}:toggle`, "Reprendre", c.name, () => act(c.id, `${url}/resume`, "claude", `${c.name} n'a pas repris.`), "", wait)
+        : button(`${c.id}:toggle`, "Mettre en pause", c.name, () => act(c.id, `${url}/pause`, "claude", `${c.name} n'a pas été mise en pause.`), "", wait),
+      button(`${c.id}:stop`, "Arrêter", c.name, () => askStop(c.id, c.name, `${url}/stop`, "claude",
+        "Claude s'arrête tout de suite, au milieu de la tâche. Ce qui est déjà fait reste, et tu pourras la reprendre depuis le Mac."), "danger", wait)));
   }
-  return box;
+  return row;
 }
-async function claudeAction(c, action) {
-  await fetch(`/api/claude/${encodeURIComponent(c.id)}/${action}`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
-  refresh();
+
+function jobRow(j) {
+  const url = `/api/jobs/${encodeURIComponent(j.id)}/stop`, s = j.stats;
+  const facts = ["Programme", j.active ? null : `durée ${duration(j.elapsed)}`, j.tries > 1 ? `relancé ${j.tries - 1} fois` : null,
+    j.active ? null : "gardé sur le NAS", j.stopRequested && j.active ? "arrêt en cours" : null].filter(Boolean);
+  const line = el("p", { class: "line" }, state(STATES[j.status] || j.status, j.active ? "on" : BAD.has(j.status) ? "bad" : ""), ` · ${facts.join(" · ")}`);
+  const row = el("article", { class: j.active ? "row big" : "row", id: `j-${j.id}` },
+    el("div", { class: "head" }, el("div", {}, el("h3", {}, j.name), line),
+      j.active ? ticking(JOBS.data.now - j.elapsed, "jobs") : null));
+  if (!j.active) return row;
+  row.append(el("div", { class: "figures" },
+    s ? figure("Processeur", `${fr((parseFloat(s.cpu) || 0) / 100, 2)} CPU`) : null,
+    s ? figure("Mémoire", size(s.memory.split(" / ")[0])) : null,
+    s ? figure("Processus", s.pids) : null,
+    j.timeout ? figure("Arrêt automatique", when(JOBS.data.now - j.elapsed + j.timeout)) : null,
+    figure("Image", j.image), figure("Réseau", j.network ? "oui" : "non")),
+    el("div", { class: "actions" }, button(`${j.id}:stop`, "Arrêter", j.name, () => askStop(j.id, j.name, url, "jobs",
+      "Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt."), "danger", j.stopRequested)));
+  return row;
 }
-let undo = null;
-async function setHidden(c, hidden) {
-  await fetch(`/api/claude/${encodeURIComponent(c.id)}/${hidden ? "hide" : "show"}`,
-    { method: "POST", headers: { "X-Requested-With": "nasrun" } });
-  undo = hidden ? c : null;
-  const toast = document.getElementById("toast");
-  if (hidden) {
-    toast.replaceChildren(`${c.name} est retirée de la page. La conversation reste dans l'app et dans l'historique.`,
-      Object.assign(el("button", { type: "button", class: "quiet" }, "Annuler"), { onclick: () => setHidden(c, false) }));
-    toast.style.display = "flex";
-    clearTimeout(setHidden.t); setHidden.t = setTimeout(() => toast.style.display = "none", 8000);
-  } else toast.style.display = "none";
-  refresh();
+
+function autoRow(t) {
+  const l = t.last, url = `/api/schedules/${encodeURIComponent(t.id)}`;
+  const line = el("p", { class: "line" });
+  if (t.running) line.append(state("En cours", "on"), ` · depuis ${duration(SCHED.data.now - t.running)}`);
+  else if (t.paused) line.append(state("En pause", "wait"), t.pausedSince ? ` · ${ago(t.pausedSince)}` : "");
+  else line.append(t.next ? `Prochaine : ${when(t.next)}` : t.when);
+  const last = el("p", { class: "line" });
+  if (!l) last.append("Pas encore lancée");
+  else if (l.exit === 0) last.append(`Dernière : réussie ${ago(l.end)}, en ${duration(l.end - l.start)}`);
+  else last.append("Dernière : ", state("échec", "bad"), ` ${ago(l.end)} (code ${l.exit})`);
+  const failed = t.paused ? `${t.name} n'a pas repris.` : `${t.name} n'a pas été mise en pause.`;
+  return el("article", { class: "row", id: `s-${t.id}` },
+    el("div", { class: "head" }, el("div", {}, el("h3", {}, t.name), line, last),
+      button(`${t.id}:toggle`, t.paused ? "Reprendre" : "Pause", t.name,
+        () => act(t.id, `${url}/${t.paused ? "resume" : "pause"}`, "schedules", failed), t.paused ? "" : "plain")),
+    el("details", { class: "small muted", "data-id": t.id }, el("summary", {}, "Détails"),
+      el("p", {}, t.description), el("p", {}, `${t.when}.`)));
 }
-function renderClaude() {
-  const root = document.getElementById("claude"), u = claude.usage, items = [];
-  if (u && claude.now - u.time < 30) {
+
+const empty = (title, ...text) => el("div", { class: "empty" }, el("strong", {}, title), ...text);
+
+let held = false, allRecent = false;
+const drawn = {}, opened = new Set();
+// Redraws an area only when it changed, and gives the focus back to the same button
+function put(id, nodes) {
+  const root = $(id), box = el("div", {}, nodes);
+  box.querySelectorAll("details").forEach(d => { d.open = opened.has(d.dataset.id); });
+  if (drawn[id] === box.innerHTML) return;
+  drawn[id] = box.innerHTML;
+  const focus = root.contains(document.activeElement) ? document.activeElement : null;
+  const key = focus?.dataset.key, detail = focus?.closest("details")?.dataset.id;
+  root.replaceChildren(...box.childNodes);
+  if (key) root.querySelector(`[data-key="${CSS.escape(key)}"]`)?.focus({ preventScroll: true });
+  else if (detail) root.querySelector(`details[data-id="${CSS.escape(detail)}"] summary`)?.focus({ preventScroll: true });
+}
+document.addEventListener("toggle", e => {
+  const id = e.target.dataset?.id;
+  if (id) e.target.open ? opened.add(id) : opened.delete(id);
+}, true);
+
+function meter(label, value, share) {
+  const fill = el("span", { class: share >= .85 ? "high" : "", style: `width:${Math.min(100, Math.max(0, share * 100)).toFixed(1)}%` });
+  return el("div", { class: "meter" }, el("div", {}, el("span", { class: "muted" }, label), el("span", { class: "num" }, value)),
+    el("div", { class: "track", "aria-hidden": "true" }, fill));
+}
+
+function draw() {
+  if (held) return;  // never swap a button under a pressed pointer
+  const jobs = JOBS.data?.jobs || [], convs = CLAUDE.data?.conversations || [], autos = SCHED.data?.schedules || [];
+  const ready = JOBS.data && CLAUDE.data, wait = ready ? [] : [ghost()];
+  const working = convs.filter(c => c.working), paused = convs.filter(c => c.paused), running = jobs.filter(j => j.active);
+  const autoRunning = autos.filter(t => t.running), autoPaused = autos.filter(t => t.paused);
+
+  if (ready) {
+    const parts = [];
+    if (working.length) parts.push(working.length === 1 ? "Claude travaille" : `Claude travaille sur ${working.length} demandes`);
+    if (running.length) parts.push(plural(running.length, "programme tourne", "programmes tournent"));
+    if (!parts.length && autoRunning.length) parts.push(plural(autoRunning.length, "tâche automatique tourne", "tâches automatiques tournent"));
+    const text = parts.join(", ") || "Rien ne tourne";
+    if ($("headline").textContent !== text) $("headline").textContent = text;
+    const soon = autos.filter(t => t.next && !t.paused).sort((a, b) => a.next - b.next)[0];
+    const extra = [paused.length ? plural(paused.length, "tâche en pause", "tâches en pause") : null,
+      autoPaused.length ? plural(autoPaused.length, "tâche automatique en pause", "tâches automatiques en pause") : null,
+      soon ? `Prochaine tâche automatique : ${soon.name}, ${when(soon.next)}` : null].filter(Boolean);
+    $("lead").textContent = extra.join(" · "); $("lead").hidden = !extra.length;
+  }
+
+  const u = CLAUDE.data?.usage, t = JOBS.data?.totals, meters = [];
+  if (u && CLAUDE.data.now - u.time < 30) {
     const max = parseInt(u.memoryMax) || 0;
-    items.push(el("div", { class: "usage" }, el("div", { class: "grid" },
-      metric("Processeur total (limite 2 CPU)", `${fr(u.cpus, 2)} CPU`, u.cpus / 2 * 100),
-      metric(`Mémoire totale${max ? ` (limite ${bytes(max)})` : ""}`, bytes(u.memory), max ? u.memory / max * 100 : undefined),
-      metric("Processus", u.pids))));
+    meters.push(meter("Processeur de Claude", `${fr(u.cpus, 2)} sur ${CLAUDE_CPUS} CPU`, u.cpus / CLAUDE_CPUS),
+      meter("Mémoire de Claude", max ? `${bytes(u.memory)} sur ${bytes(max)}` : bytes(u.memory), max ? u.memory / max : 0));
   }
-  const convs = claude.conversations;
-  if (!claude.available) items.push(el("div", { class: "empty" }, el("strong", {}, "Claude n'est pas installé sur le NAS")));
-  else if (!convs.length) items.push(el("div", { class: "empty" }, el("strong", {}, "Aucune conversation cette semaine"),
-    "Ouvre l'app Claude, onglet Code, environnement NAS."));
-  else items.push(...convs.map(conv));
-  root.replaceChildren(...items);
+  if (running.length && t) meters.push(meter("Processeur des programmes", `${fr(t.cpus, 2)} sur ${t.hostCpus} CPU`, t.cpus / (t.hostCpus || 1)),
+    meter("Mémoire des programmes", t.hostMemory ? `${bytes(t.memory)} sur ${bytes(t.hostMemory)}` : bytes(t.memory), t.hostMemory ? t.memory / t.hostMemory : 0));
+  put("meters", meters); $("meters").hidden = !meters.length;
+
+  const alerts = [
+    ...convs.filter(c => c.failed).map(c => [`#c-${c.id}`, c.name, `échec ${ago(c.lastActivity)}`]),
+    ...jobs.filter(j => !j.active && BAD.has(j.status)).map(j => [`#j-${j.id}`, j.name, STATES[j.status].toLowerCase()]),
+    ...autos.filter(x => x.last && x.last.exit !== 0 && !x.running).map(x => [`#s-${x.id}`, x.name, `échec ${ago(x.last.end)}`]),
+  ];
+  put("attention-list", alerts.map(([href, name, text]) => el("li", {}, el("a", { href, "data-key": href }, name), ` : ${text}`)));
+  $("attention").hidden = !alerts.length;
+
+  const now = [...working.map(convRow), ...running.map(jobRow), ...paused.map(convRow)];
+  put("now", now.length || wait.length ? [...now, ...wait] : [empty("Aucune tâche lancée",
+    "Démarre une conversation dans l'app Claude (onglet Code, environnement NAS) ou un programme avec ", el("code", {}, "/nas-run"), ".")]);
+  const done = [...jobs.filter(j => !j.active).map(jobRow), ...convs.filter(c => !c.working && !c.paused).map(convRow)];
+  // A failure is always shown: « À regarder » links to it
+  const shown = allRecent ? done : done.filter((r, i) => i < RECENT_SHOWN || r.querySelector(".state.bad"));
+  const more = done.length > shown.length || (allRecent && done.length > RECENT_SHOWN);
+  const toggle = more ? el("button", { type: "button", class: "plain", "data-key": "recent-more", "aria-expanded": String(allRecent) },
+    allRecent ? "Afficher moins" : `Afficher ${done.length - shown.length} de plus`) : null;
+  toggle?.addEventListener("click", () => { allRecent = !allRecent; draw(); });
+  put("recent", done.length || wait.length ? [...shown, ...wait, toggle && el("div", { class: "more" }, toggle)]
+    : [empty("Rien à afficher", "Les conversations terminées depuis moins de 7 jours arrivent ici, sauf celles que tu retires.")]);
+  put("auto", !SCHED.data ? [ghost(), ghost()] : autos.length ? autos.map(autoRow)
+    : [empty("Aucune tâche automatique", "Elles se déclarent dans ", el("code", {}, "nasrun/schedules/schedules.json"), ".")]);
+  for (const [id, ok] of [["now", ready], ["recent", ready], ["auto", SCHED.data]]) $(id).setAttribute("aria-busy", String(!ok));
+  tick();
 }
 
-let sched = { schedules: [] };
-function when(t) {
-  const d = new Date(t * 1000), today = new Date(), tomorrow = new Date(Date.now() + 86400000);
-  const hm = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-  if (d.toDateString() === today.toDateString()) return `aujourd'hui à ${hm}`;
-  if (d.toDateString() === tomorrow.toDateString()) return `demain à ${hm}`;
-  return `${d.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })} à ${hm}`;
-}
-function schedCard(t) {
-  const state = el("div", { class: "state" });
-  if (t.running) state.append(el("b", {}, "En cours"), ` · depuis ${duration(sched.now - t.running)}`);
-  else if (t.paused) state.append(el("b", { class: "paused" }, "En pause"), " · ne se lancera pas tant que tu ne la reprends pas");
-  else state.append(el("b", {}, "Active"), t.next ? ` · prochaine ${when(t.next)}` : null);
-  const box = el("article", { class: "job", "aria-label": t.name },
-    el("div", { class: "top" }, el("div", {}, el("p", { class: "name" }, t.name), state)),
-    el("p", { class: "desc" }, t.description));
-  const meta = el("div", { class: "meta" }, el("span", {}, t.when));
-  const l = t.last;
-  if (l) meta.append(el("span", {}, `Dernière : ${ago(l.end)}, `,
-    l.exit === 0 ? `réussie en ${duration(l.end - l.start)}` : `échec (code ${l.exit})`));
-  else meta.append(el("span", {}, "Pas encore lancée depuis son ajout à la page"));
-  box.append(meta);
-  const toggle = el("button", { type: "button", class: t.paused ? "" : "quiet" }, t.paused ? "Reprendre" : "Mettre en pause");
-  toggle.addEventListener("click", () => schedAction(t, t.paused ? "resume" : "pause"));
-  box.append(el("div", { class: "actions" }, toggle,
-    t.paused && t.pausedSince ? el("span", { class: "sub" }, `Mise en pause ${ago(t.pausedSince)}`) : null));
-  return box;
-}
-async function schedAction(t, action) {
-  await fetch(`/api/schedules/${encodeURIComponent(t.id)}/${action}`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
-  refresh();
-}
-function renderSchedules() {
-  const root = document.getElementById("schedules"), list = sched.schedules;
-  root.replaceChildren(...(list.length ? list.map(schedCard)
-    : [el("div", { class: "empty" }, el("strong", {}, "Aucune tâche automatique"), "Elles se déclarent dans nasrun/schedules/schedules.json.")]));
-}
-
-function render() {
-  const running = data.jobs.filter(j => j.active), waiting = data.jobs.filter(j => !j.active);
-  document.getElementById("summary").textContent =
-    summaryText(running.length);
-  const r = document.getElementById("running"), w = document.getElementById("waiting");
-  const t = data.totals, total = running.length && t ? [el("div", { class: "usage" }, el("div", { class: "grid" },
-    metric(`Processeur total (NAS : ${t.hostCpus} CPU)`, `${fr(t.cpus, 2)} CPU`, t.cpus / t.hostCpus * 100),
-    metric(`Mémoire totale${t.hostMemory ? ` (NAS : ${bytes(t.hostMemory)})` : ""}`, bytes(t.memory),
-      t.hostMemory ? t.memory / t.hostMemory * 100 : undefined),
-    metric("Processus", t.pids)))] : [];
-  r.replaceChildren(...total, ...(running.length ? running.map(card) : [el("div", { class: "empty" },
-    el("strong", {}, "Aucun programme en cours"),
-    "Lance-en un depuis Claude avec /nas-run, ou avec ", el("code", {}, "nasrun run --name Nom programme"), ".")]));
-  w.replaceChildren(...(waiting.length ? [el("h2", {}, "Terminés, gardés sur le NAS"), ...waiting.map(card)] : []));
-}
-
-function summaryText(programs) {
-  const working = claude.conversations.filter(c => c.working).length, parts = [];
-  const paused = claude.conversations.filter(c => c.paused).length;
-  if (working) parts.push(working === 1 ? "Claude travaille" : `Claude travaille sur ${working} demandes`);
-  if (paused) parts.push(paused === 1 ? "1 tâche en pause" : `${paused} tâches en pause`);
-  if (programs) parts.push(programs === 1 ? "1 programme en cours" : `${programs} programmes en cours`);
-  const off = sched.schedules.filter(t => t.paused).length;
-  if (off) parts.push(off === 1 ? "1 tâche automatique en pause" : `${off} tâches automatiques en pause`);
-  return parts.join(" · ") || "Rien ne tourne";
-}
-async function refresh() {
-  try {
-    const [res, cres, sres] = await Promise.all([fetch("/api/jobs", { cache: "no-store" }),
-      fetch("/api/claude", { cache: "no-store" }), fetch("/api/schedules", { cache: "no-store" })]);
-    if (!res.ok || !cres.ok || !sres.ok) throw new Error(res.status);
-    data = await res.json(); fetchedAt = Date.now();
-    claude = await cres.json(); claudeAt = fetchedAt;
-    sched = await sres.json();
-    renderClaude();
-    renderSchedules();
-    document.getElementById("notice").style.display = "none";
-    render();
-  } catch {
-    document.getElementById("notice").style.display = "block";
-  }
-}
-// Only the clocks tick between refreshes; the cards are rebuilt every 3 s
+// The clocks tick between two answers, on the NAS's time
 function tick() {
-  const live = (Date.now() - fetchedAt) / 1000;
-  document.querySelectorAll("[data-elapsed]").forEach(e => {
-    if (e.dataset.elapsed !== "") e.textContent = duration(+e.dataset.elapsed + live);
+  document.querySelectorAll("[data-from]").forEach(e => {
+    const s = SOURCES[e.dataset.source];
+    e.textContent = duration(s.data.now + (Date.now() - s.at) / 1000 - e.dataset.from);
   });
+  const lost = Object.values(SOURCES).filter(s => s.error), all = Object.values(SOURCES);
+  const oldest = Math.min(...all.map(s => s.at));
+  $("fresh").textContent = oldest ? (Date.now() - oldest < 15000 ? "À jour" : `Dernière mise à jour à ${clock(new Date(oldest))}`) : "";
+  const text = !lost.length ? "" : (lost.length === all.length ? "Le NAS ne répond pas." : `Le NAS ne répond pas pour ${lost.map(s => s.label).join(" et ")}.`)
+    + (lost.some(s => s.data) ? " Tu vois le dernier état connu." : " Vérifie que Tailscale est actif.") + " Nouvel essai automatique.";
+  if ($("notice").textContent !== text) $("notice").textContent = text;
+  $("notice").hidden = !text;
 }
 
-const dialog = document.getElementById("confirm");
-function askStop(j) {
-  pending = j;
-  document.getElementById("confirm-text").textContent = j.claude
-    ? `Arrêter ${j.name} ? Claude s'arrête tout de suite, au milieu de la tâche. Ce qu'il a déjà fait reste, et tu pourras la reprendre depuis le Mac.`
-    : `Arrêter ${j.name} ? Le programme est interrompu tout de suite, et tu recevras la notification d'arrêt.`;
-  dialog.showModal();
-  document.getElementById("confirm-cancel").focus();
+// One request at a time per source: a slow answer would pile up requests
+async function load(name, fresh = false) {
+  const s = SOURCES[name];
+  if (s.pending) { await s.pending; if (!fresh) return; }
+  s.pending = (async () => {
+    try {
+      const res = await fetch(`/api/${name}`, { cache: "no-store", signal: AbortSignal.timeout(60000) });
+      if (!res.ok) throw new Error(res.status);
+      s.data = await res.json(); s.at = Date.now(); s.error = false;
+    } catch { s.error = true; }
+  })();
+  await s.pending; s.pending = null; draw();
 }
-document.getElementById("confirm-cancel").addEventListener("click", () => dialog.close());
-document.getElementById("confirm-ok").addEventListener("click", async () => {
-  dialog.close();
-  if (!pending) return;
-  await fetch(`/api/${pending.claude ? "claude" : "jobs"}/${encodeURIComponent(pending.id)}/stop`, { method: "POST", headers: { "X-Requested-With": "nasrun" } });
-  pending = null; refresh();
+function poll() { if (!document.hidden) for (const [name, s] of Object.entries(SOURCES)) if (!s.pending) load(name); }
+
+// Messages: 10 s, longer while hovered or focused; an error stays until closed
+let timer;
+function toast(text, undo, error = false) {
+  const close = () => { clearTimeout(timer); $("toasts").replaceChildren(); };
+  const box = el("div", { class: "toast" }, el("span", {}, text));
+  if (undo) { const b = el("button", { type: "button" }, "Annuler"); b.addEventListener("click", () => { close(); undo(); }); box.append(b); }
+  const x = el("button", { type: "button", class: "plain" }, "Fermer"); x.addEventListener("click", close); box.append(x);
+  const start = () => { clearTimeout(timer); if (!error) timer = setTimeout(close, 10000); };
+  for (const e of ["mouseenter", "focusin"]) box.addEventListener(e, () => clearTimeout(timer));
+  for (const e of ["mouseleave", "focusout"]) box.addEventListener(e, start);
+  $("toasts").replaceChildren(box); start();
+}
+async function hide(c) {
+  const url = `/api/claude/${encodeURIComponent(c.id)}`;
+  if (!await act(c.id, `${url}/hide`, "claude", `${c.name} n'a pas été retirée.`)) return;
+  $("recent-title").focus({ preventScroll: true });
+  toast(`« ${c.name} » est retirée de Vigie. La conversation reste dans l'app Claude.`,
+    () => act(c.id, `${url}/show`, "claude", `${c.name} n'a pas été remise.`));
+}
+
+const dialog = $("confirm");
+let stopping = null;
+function askStop(id, name, url, source, text) {
+  stopping = { id, name, url, source };
+  $("confirm-title").textContent = `Arrêter « ${name} » ?`;
+  $("confirm-text").textContent = text;
+  $("confirm-ok").textContent = source === "claude" ? "Arrêter la tâche" : "Arrêter le programme";
+  dialog.showModal();
+}
+$("confirm-cancel").addEventListener("click", () => dialog.close());
+$("confirm-ok").addEventListener("click", () => {
+  const s = stopping; stopping = null; dialog.close();
+  if (s) act(s.id, s.url, s.source, `${s.name} tourne toujours : l'arrêt n'est pas parti.`);
+});
+dialog.addEventListener("close", () => {  // the row may have been redrawn under the dialog
+  if (document.activeElement === document.body) $("now-title").focus({ preventScroll: true });
 });
 
-let refreshing = false;
-async function poll() {  // never two at once: a slow answer would pile up requests
-  if (refreshing) return;
-  refreshing = true;
-  try { await refresh(); } finally { refreshing = false; }
-}
-poll(); setInterval(poll, 3000); setInterval(tick, 1000);
+addEventListener("pointerdown", () => { held = true; });
+for (const e of ["pointerup", "pointercancel", "blur"]) addEventListener(e, () => setTimeout(() => { held = false; }, 0));
+document.addEventListener("visibilitychange", poll);
+draw(); poll(); setInterval(poll, 3000); setInterval(tick, 1000);
 </script>
 </body>
 </html>

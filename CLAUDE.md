@@ -32,7 +32,7 @@ The Docker Compose stacks of my home server, a UGREEN DXP2800 NAS (UGOS, Debian 
 | `scrutiny` | 8210 | `scrutiny/{config,influxdb}`; disk SMART |
 | `beszel` | 8220 | `beszel/data`; NAS metrics and alerts |
 | `khoj` | 8230 | `khoj/db`; questions to the Obsidian vault |
-| `nasrun` | 8240 | `nasrun/{bin,jobs,requests,hidden}`, written by the `nas-run` skill; `nasrun/schedules`; status page of Claude on the NAS, of the jobs and of the scheduled tasks, and `/rapports`, the full results of the scheduled tasks |
+| `nasrun` | 8240 | `nasrun/{bin,jobs,requests,hidden}`, written by the `nas-run` skill; `nasrun/schedules`; « Vigie », status page of Claude on the NAS, of the jobs and of the scheduled tasks, and `/rapports`, the full results of the scheduled tasks |
 | `claude` | none | `claude/home` (login, settings, skills, projects), `claude/schedule`; Claude Code driven from the Claude apps by Remote Control, and scheduled tasks |
 
 Every web port is served over HTTPS on the tailnet (`https://dxp2800gt.tail457da5.ts.net:<port>`, Vaultwarden on 443). Everything is backed up every night at 03:00 by `backup`, then images are updated at 04:00 by `auto-update`, except `tailscale` and `sellio`.
