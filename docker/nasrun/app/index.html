@@ -360,7 +360,13 @@ document.getElementById("confirm-ok").addEventListener("click", async () => {
   pending = null; refresh();
 });
 
-refresh(); setInterval(refresh, 3000); setInterval(tick, 1000);
+let refreshing = false;
+async function poll() {  // never two at once: a slow answer would pile up requests
+  if (refreshing) return;
+  refreshing = true;
+  try { await refresh(); } finally { refreshing = false; }
+}
+poll(); setInterval(poll, 3000); setInterval(tick, 1000);
 </script>
 </body>
 </html>
