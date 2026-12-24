@@ -18,9 +18,6 @@
   <p class="lead" id="lead" hidden></p>
   <div id="notice" class="notice" role="status" hidden></div>
   <div class="meters" id="meters" hidden></div>
-  <section class="attention" id="attention" aria-labelledby="attention-title" hidden>
-    <h2 id="attention-title">À regarder</h2><ul id="attention-list"></ul>
-  </section>
   <div class="columns">
     <div class="stack">
       <section aria-labelledby="now-title"><h2 id="now-title" tabindex="-1">Maintenant</h2><div class="panel" id="now" aria-busy="true"></div></section>
@@ -242,19 +239,11 @@ function draw() {
     meter("Mémoire des programmes", t.hostMemory ? `${bytes(t.memory)} sur ${bytes(t.hostMemory)}` : bytes(t.memory), t.hostMemory ? t.memory / t.hostMemory : 0));
   put("meters", meters); $("meters").hidden = !meters.length;
 
-  const alerts = [
-    ...convs.filter(c => c.failed).map(c => [`#c-${c.id}`, c.name, `échec ${ago(c.lastActivity)}`]),
-    ...jobs.filter(j => !j.active && BAD.has(j.status)).map(j => [`#j-${j.id}`, j.name, STATES[j.status].toLowerCase()]),
-    ...autos.filter(x => x.last && x.last.exit !== 0 && !x.running).map(x => [`#s-${x.id}`, x.name, `échec ${ago(x.last.end)}`]),
-  ];
-  put("attention-list", alerts.map(([href, name, text]) => el("li", {}, el("a", { href, "data-key": href }, name), ` : ${text}`)));
-  $("attention").hidden = !alerts.length;
-
   const now = [...working.map(convRow), ...running.map(jobRow), ...paused.map(convRow)];
   put("now", now.length || wait.length ? [...now, ...wait] : [empty("Aucune tâche lancée",
     "Démarre une conversation dans l'app Claude (onglet Code, environnement NAS) ou un programme avec ", el("code", {}, "/nas-run"), ".")]);
   const done = [...jobs.filter(j => !j.active).map(jobRow), ...convs.filter(c => !c.working && !c.paused).map(convRow)];
-  // A failure is always shown: « À regarder » links to it
+  // A failure is always shown, even when the list is folded
   const shown = allRecent ? done : done.filter((r, i) => i < RECENT_SHOWN || r.querySelector(".state.bad"));
   const more = done.length > shown.length || (allRecent && done.length > RECENT_SHOWN);
   const toggle = more ? el("button", { type: "button", class: "plain", "data-key": "recent-more", "aria-expanded": String(allRecent) },

@@ -41,11 +41,9 @@ h2 { font-size: 17px; line-height: 1.4; font-weight: 600; margin-bottom: 12px; }
 .stack { display: grid; gap: 32px; align-content: start; min-width: 0; }
 @media (min-width: 960px) { .columns { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
 
-.notice, .attention { margin-top: 24px; padding: 12px 16px; background: var(--card);
+.notice { margin-top: 24px; padding: 12px 16px; background: var(--card);
   border: 1px solid var(--line); border-radius: var(--radius); }
 .notice { border-color: var(--warn); }
-.attention h2 { font-size: 15px; margin-bottom: 4px; color: var(--danger); }
-.attention li + li { margin-top: 4px; }
 
 .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
 .panel > * + * { border-top: 1px solid var(--line); }
