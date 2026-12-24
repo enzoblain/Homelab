@@ -30,7 +30,7 @@ services:
       - /volume1/docker/syncthing/data/Obsidian:/home/claude/Obsidian
     networks:
       - default
-      # The notification hook posts to ntfy over its network
+      # task-runner posts to ntfy over its network
       - ntfy
 
   schedule:
