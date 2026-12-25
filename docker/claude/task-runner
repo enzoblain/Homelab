@@ -82,12 +82,13 @@ human() { local s=$1; if [ "$s" -lt 60 ]; then echo "$s s"; elif [ "$s" -lt 3600
 chain_of() { cat "$T/$1.chain" 2>/dev/null || echo "$1"; }
 chain_members() {
   local f; echo "$1"
-  for f in "$T"/*.chain; do [ -e "$f" ] && [ "$(cat "$f")" = "$1" ] && basename "$f" .chain; done
+  # One grep for all the files: hundreds of tasks are kept, and a process per
+  # file made each look at a chain last about a second
+  grep -lxF -- "$1" "$T"/*.chain 2>/dev/null | while read -r f; do basename "$f" .chain; done
 }
 next_of() { # id [since]
   local f c
-  for f in "$T"/*.parent; do
-    [ -e "$f" ] && [ "$(cat "$f")" = "$1" ] || continue
+  grep -lxF -- "$1" "$T"/*.parent 2>/dev/null | while read -r f; do
     c=$(basename "$f" .parent)
     [ -f "$T/$c.dir" ] && [ "$(stat -c %Y "$T/$c.dir")" -ge "${2:-0}" ] && echo "$c"
   done | tail -1
@@ -459,7 +460,11 @@ case "${1:-}" in
       if [ $((n++ % 12)) = 0 ]; then
         for f in "$T"/*.dir; do
           [ -e "$f" ] || continue
-          id=$(basename "$f" .dir)
+          id=${f##*/}; id=${id%.dir}
+          # Over or paused: nothing to do. Without this, the loop went through
+          # every finished task for minutes, deaf to the buttons, and the
+          # heartbeat of the running ones came too late for the page
+          [ -f "$T/$id.exit" ] || [ -f "$T/$id.stopped" ] || [ -f "$T/$id.paused" ] && continue
           case "$(status "$id")" in
             # Heartbeat read by the status page, which cannot see /proc here
             "en cours") touch "$T/$id.alive" ;;
